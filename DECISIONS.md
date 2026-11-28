@@ -230,3 +230,22 @@ History:
 - Elements that scale with the page width can grow too large. Give them their own maximum width. For example, the Basics keyboard is capped at 40rem, so its keys keep a key-like shape.
 - The debug panel does not need to be wider than the page.
 - The values are in one place: `max-width` and `padding` on `body` in `static/style.css`.
+
+## D-012: Dashboard charts are inline SVG, and days are the learner's local days
+
+- **Date:** 2026-11-28
+- **Status:** Accepted
+
+**Context:** The Dashboard shows charts and counts by day: a calendar, a streak, a daily goal and a learned-over-time line. D-001 rules out a build step. Timestamps are stored in UTC, so a day boundary in UTC splits a learner's evening across two days.
+
+**Decision:**
+
+1. Charts are drawn as inline SVG and plain HTML in the page's own JavaScript, with no chart library and no CDN. The app keeps working offline.
+2. Chart colors come from a palette checked for color blindness: blue and orange for two series, and one blue from light to dark for ordered levels. The colors are CSS variables on `.dash` in `static/style.css`. Every chart also shows its numbers as text or in a hover tooltip, because orange is below 3:1 contrast on white.
+3. The browser sends `getTimezoneOffset()` as `tz`, and the server turns each UTC timestamp into the learner's local date. Stored times stay in UTC.
+
+**Consequences:**
+
+- A new chart should reuse the Dashboard's colors and its tooltip, not add a library.
+- Anything new that counts "per day" should take `tz` and use `dashboard.local_date`, so the days agree with the Dashboard.
+- Daylight saving time uses today's offset for past days too, so an answer near midnight on the day the clocks change can land on the next day. This is accepted for a prototype.

@@ -7,7 +7,7 @@ Gongbu teaches Korean vocabulary and grammar, following the lesson order of howt
 1. It scores how well each word and grammar point is remembered (its **confidence**) and drills the weakest first.
 2. It explains grammar in the way that works for the learner, and it learns that way from what the learner asks for.
 
-The site has six tabs, in this order in every page's menu:
+The site has seven tabs, in this order in every page's menu:
 
 | Tab | URL | Purpose |
 |---|---|---|
@@ -16,7 +16,8 @@ The site has six tabs, in this order in every page's menu:
 | Learn Grammar | `/grammar` | Learn and review grammar points with adaptive explanations and practice |
 | Words | `/words` | Spelling drill on learned words |
 | Sentences | `/sentences` | Translate AI-generated sentences built from learned words and grammar |
-| Stats | `/stats` | Progress and confidence for learned words and grammar |
+| Dashboard | `/dashboard` | At-a-glance progress, study habit, daily goal, what to do next, common mistakes |
+| Stats | `/stats` | Detailed lists: progress and confidence for learned words and grammar |
 
 Stack: Python, FastAPI, SQLite (no ORM), one static HTML/JS page per tab (no build step), the Anthropic API (Haiku and Sonnet, see Shared parts: AI usage), TypeSafe Jev for fast grading of free answers, and the NIKL Basic Korean Dictionary API (krdict) as the grammar source.
 
@@ -463,7 +464,73 @@ Practice learned words and learned grammar in context: translate a short English
 - A sentence lists only learned grammar points, and always includes the focus point.
 - A wrong word in an otherwise right answer lowers only that word's confidence.
 
-## Tab 6: Stats (`/stats`)
+## Tab 6: Dashboard (`/dashboard`)
+
+### Goal
+
+Show at a glance how far the learner is through the course, whether they are keeping a study habit, and what to do next. Stats keeps the detailed lists.
+
+### What the page shows
+
+The page has an "Up to lesson" selector, shared with the other tabs, and no topic box. Progress, the next steps and mistakes cover the lessons up to the selected one. Activity, the streak and the daily goal cover the whole course, because they measure the habit, not the scope.
+
+1. **Summary tiles**:
+   - words learned, out of the words in scope
+   - grammar points learned, out of the points in scope
+   - lessons complete: a lesson is complete when every word and grammar point in it is learned
+   - average confidence of learned words
+   - average confidence of learned grammar points ("—" when nothing is learned)
+2. **Today's goal**:
+   - a bar of today's answers toward the daily target
+   - "✓ Goal reached" once it is met
+   - a box to change the target
+   - Every answer in the Words drill, Sentences and grammar practice or review counts. Learn Words steps do not.
+   - The target is a whole number from 1 to 500, saved in the database, with a default of 20.
+3. **What to do next**: links to the right tab, in this order, leaving out lines that do not apply:
+   - answers left for today's goal
+   - learned words below 80% confidence to review
+   - new words left to learn
+   - the weakest learned grammar point below 80%
+   - new grammar points left to learn
+4. **Study streak**:
+   - the current and best runs of active days
+   - A day is active if it has at least one answer or one word or grammar point learned.
+   - When today has no activity yet, the current streak counts back from yesterday, so it only breaks once a whole day is missed.
+5. **Activity calendar**:
+   - the last 26 weeks, one square per day, with Sunday at the top
+   - The shade shows the day's answers against the daily goal: none, under a quarter, under half, under the goal, goal met.
+   - Today has an outline. Hovering a day shows its answers and items learned.
+6. **Learned over time**:
+   - a line chart of the running totals of learned words and grammar points in scope, one point per day from the first day anything was learned to today
+   - It has a legend and end labels. Hovering shows a crosshair with both values for that day.
+7. **Confidence breakdown**:
+   - one stacked bar for learned words and one for learned grammar points
+   - The segments are strong (80% and up), fading (50–79%), weak (under 50%) and not practiced yet.
+   - The counts are also shown as text.
+8. **Lesson progress**:
+   - a row per lesson with a words bar, a grammar bar and the average confidence of what is learned
+   - complete lessons are marked ✓
+9. **Common mistakes**:
+   - the 10 words with the most misses, counting Words-drill answers and Sentence verdicts
+   - the 5 grammar points with the most "incorrect" plus "almost" answers, each linking to the point
+
+Days are the learner's local days. The page sends the browser's time zone offset, and the server converts the stored UTC times (see DECISIONS.md D-012). Charts are drawn as inline SVG with no chart library.
+
+### API
+
+- `GET /api/dashboard?lesson&tz` returns `today`, `tiles`, `confidence`, `lessons`, `learned_over_time`, `activity`, `streak`, `goal`, `next` and `mistakes`. `tz` is `getTimezoneOffset()` in minutes, from −840 to 840.
+- `POST /api/dashboard/goal {target}` saves the daily goal. A target outside 1 to 500 returns 422.
+
+### Acceptance criteria
+
+- The tile counts match Stats for the same lesson.
+- Answering in Words, Sentences or grammar practice raises today's goal bar and today's calendar square.
+- A new goal is still set after a reload.
+- An answer at 9 p.m. local time counts for that local day, even when it is already the next day in UTC.
+- Missing yesterday and today breaks the current streak. Not having studied yet today does not.
+- An empty database shows zeros, "—" and empty-state text instead of errors.
+
+## Tab 7: Stats (`/stats`)
 
 ### Goal
 

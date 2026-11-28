@@ -118,6 +118,10 @@ CREATE TABLE IF NOT EXISTS grammar_questions (
     answer TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 

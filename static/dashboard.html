@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gongbu Dashboard</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<p><a href="/basics">Basics and Introduction</a> | <a href="/">Learn Words</a> | <a href="/grammar">Learn Grammar</a> | <a href="/words">Words</a> | <a href="/sentences">Sentences</a> | <b>Dashboard</b> | <a href="/stats">Stats</a></p>
+<h1>Dashboard</h1>
+
+<label>Up to lesson <select id="lesson"></select></label>
+
+<div class="dash">
+  <div id="tiles" class="tiles"></div>
+
+  <h2>Today's goal</h2>
+  <div id="goal"></div>
+
+  <h2>What to do next</h2>
+  <ul id="next" class="next"></ul>
+
+  <h2>Study streak</h2>
+  <p id="streak"></p>
+  <div id="calendar"></div>
+
+  <h2>Learned over time</h2>
+  <div id="over-time"></div>
+
+  <h2>How well you know what you've learned</h2>
+  <div id="confidence"></div>
+
+  <h2>Lesson progress</h2>
+  <div id="lessons"></div>
+
+  <h2>Common mistakes</h2>
+  <h3>Most-missed words</h3>
+  <div id="missed-words"></div>
+  <h3>Grammar points with the most wrong answers</h3>
+  <div id="missed-grammar"></div>
+</div>
+
+<div id="tip" class="tip" hidden></div>
+<div id="feedback"></div>
+
+<script src="/static/common.js"></script>
+<script>
+const SVG = "http://www.w3.org/2000/svg";
+let data = null;
+
+function svg(tag, attrs = {}, tip = null) {
+  const node = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (tip) node.dataset.tip = tip;
+  return node;
+}
+
+// Dates come as "YYYY-MM-DD" local days; format them without shifting time zones.
+function day(iso, options = { month: "short", day: "numeric" }) {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { ...options, timeZone: "UTC" });
+}
+
+const num = (n) => n.toLocaleString();
+const pctOrDash = (x) => (x === null ? "—" : pct(x));
+const plural = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
+
+// One tooltip for the whole page: any element with data-tip shows it on hover or tap.
+function showTip(text, x, y) {
+  const tip = $("tip");
+  tip.textContent = text;
+  tip.hidden = false;
+  const box = tip.getBoundingClientRect();
+  tip.style.left = `${Math.min(x + 12, window.innerWidth - box.width - 8)}px`;
+  tip.style.top = `${Math.max(y - box.height - 12, 8)}px`;
+}
+document.addEventListener("pointermove", (e) => {
+  const target = e.target.closest?.("[data-tip]");
+  if (target) showTip(target.dataset.tip, e.clientX, e.clientY);
+  else if (!e.target.closest?.(".line-chart")) $("tip").hidden = true;
+});
+
+function tile(label, value, detail) {
+  const t = el("div", "", "tile");
+  t.append(el("div", label, "tile-label"), el("div", value, "tile-value"));
+  if (detail) t.append(el("div", detail, "muted"));
+  return t;
+}
+
+function showTiles(t) {
+  const share = (a, b) => (b ? `${Math.round((a / b) * 100)}% of ${num(b)}` : "none in scope");
+  $("tiles").replaceChildren(
+    tile("Words learned", num(t.words_learned), share(t.words_learned, t.words_total)),
+    tile("Grammar points learned", num(t.grammar_learned), share(t.grammar_learned, t.grammar_total)),
+    tile("Lessons complete", num(t.lessons_complete), `of ${num(t.lessons_total)}`),
+    tile("Word confidence", pctOrDash(t.word_confidence), "average of learned words"),
+    tile("Grammar confidence", pctOrDash(t.grammar_confidence), "average of learned points"),
+  );
+}
+
+function showGoal(goal) {
+  const done = Math.min(goal.today / goal.target, 1);
+  const track = el("div", "", "track");
+  const fill = el("div", "", "fill");
+  fill.style.width = `${done * 100}%`;
+  track.append(fill);
+  track.dataset.tip = `${num(goal.today)} of ${num(goal.target)} answers today`;
+  const status = goal.today >= goal.target
+    ? el("p", `✓ Goal reached: ${num(goal.today)} answers today.`, "correct")
+    : el("p", `${num(goal.today)} / ${num(goal.target)} answers today`);
+
+  const input = el("input");
+  input.type = "number";
+  input.min = 1;
+  input.max = 500;
+  input.value = goal.target;
+  input.id = "goal-target";
+  const save = el("button", "Save goal");
+  const note = el("span", "", "muted");
+  const submit = async () => {
+    const target = Number(input.value);
+    if (!Number.isInteger(target) || target < 1 || target > 500) {
+      note.textContent = " Pick a whole number from 1 to 500.";
+      return;
+    }
+    try {
+      await api("/api/dashboard/goal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target }),
+      });
+      load();
+    } catch (e) {
+      note.textContent = ` ${e.message}`;
+    }
+  };
+  save.addEventListener("click", submit);
+  onEnter(input, submit);
+  const edit = el("label", "Answers per day ", "goal-edit");
+  edit.append(input, save, note);
+  $("goal").replaceChildren(status, track,
+    el("p", "Answers in Words, Sentences and grammar practice all count.", "muted"), edit);
+}
+
+function showNext(steps) {
+  $("next").replaceChildren(...(steps.length
+    ? steps.map((s) => {
+      const li = el("li");
+      const a = el("a", s.text);
+      a.href = s.href;
+      li.append(a);
+      return li;
+    })
+    : [el("li", "You're all caught up for this lesson range.", "muted")]));
+}
+
+// Calendar colors are tied to the daily goal: under a quarter, under half, under the goal, goal met.
+function level(answers, target) {
+  if (!answers) return 0;
+  const share = answers / target;
+  return share >= 1 ? 4 : share >= 0.5 ? 3 : share >= 0.25 ? 2 : 1;
+}
+
+function showCalendar(activity, streak, target) {
+  $("streak").replaceChildren(
+    el("span", `Current streak: ${plural(streak.current, "day")}`, "streak-now"),
+    el("span", ` · Best: ${plural(streak.best, "day")}`, "muted"),
+  );
+  const cell = 11, gap = 2, step = cell + gap, left = 26, top = 16;
+  const offset = new Date(`${activity[0].date}T00:00:00Z`).getUTCDay();  // Sunday = 0
+  const weeks = Math.ceil((activity.length + offset) / 7);
+  const chart = svg("svg", { viewBox: `0 0 ${left + weeks * step} ${top + 7 * step}`, class: "calendar",
+                             role: "img", "aria-label": "Answers per day for the last 26 weeks" });
+  [["Mon", 1], ["Wed", 3], ["Fri", 5]].forEach(([name, row]) => {
+    const t = svg("text", { x: 0, y: top + row * step + cell - 2, class: "axis" });
+    t.textContent = name;
+    chart.append(t);
+  });
+  // A month label sits over the first column of that month, and is left out when the next
+  // label is too close to fit (a partial month at the start).
+  const labels = [];
+  activity.forEach((a, i) => {
+    const col = Math.floor((i + offset) / 7);
+    if (i === 0 || ((i + offset) % 7 === 0 && Number(a.date.slice(8)) <= 7)) {
+      labels.push({ col, text: day(a.date, { month: "short" }) });
+    }
+  });
+  labels.forEach((l, i) => {
+    if (labels[i + 1] && labels[i + 1].col - l.col < 3) return;
+    const t = svg("text", { x: left + l.col * step, y: 10, class: "axis" });
+    t.textContent = l.text;
+    chart.append(t);
+  });
+  activity.forEach((a, i) => {
+    const col = Math.floor((i + offset) / 7), row = (i + offset) % 7;
+    const tip = `${day(a.date, { weekday: "short", month: "short", day: "numeric" })}: ` +
+      `${plural(a.answers, "answer")}${a.learned ? `, ${num(a.learned)} learned` : ""}`;
+    chart.append(svg("rect", { x: left + col * step, y: top + row * step, width: cell, height: cell, rx: 2,
+                               class: `lv${level(a.answers, target)}${a.date === data.today ? " today" : ""}` }, tip));
+  });
+  const key = el("div", "", "legend");
+  key.append(el("span", "Fewer answers", "muted"));
+  ["none", "under ¼ of goal", "under ½", "under goal", "goal met"].forEach((name, i) => {
+    const sw = el("span", "", `swatch lv${i}`);
+    sw.dataset.tip = name;
+    key.append(sw);
+  });
+  key.append(el("span", "Goal met", "muted"));
+  $("calendar").replaceChildren(chart, key);
+}
+
+// Clean axis ticks: 0 and about 4 round steps up to the top value.
+function ticks(max) {
+  if (max <= 4) return [...Array(Math.max(max, 1) + 1).keys()];
+  const raw = max / 4, mag = 10 ** Math.floor(Math.log10(raw));
+  const stepSize = [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+  const out = [];
+  for (let v = 0; v <= max + stepSize - 1e-9 && out.length < 7; v += stepSize) out.push(v);
+  return out;
+}
+
+function showOverTime(rows) {
+  if (!rows.length) {
+    $("over-time").replaceChildren(el("p", "Nothing learned yet. Start in Learn Words or Learn Grammar.", "muted"));
+    return;
+  }
+  const series = [["words", "Words", "s1"], ["grammar", "Grammar points", "s2"]];
+  const W = 600, H = 220, L = 40, R = 70, T = 10, B = 24;
+  const max = Math.max(1, ...rows.map((r) => Math.max(r.words, r.grammar)));
+  const yTicks = ticks(max), top = yTicks[yTicks.length - 1];
+  const x = (i) => L + (rows.length === 1 ? (W - L - R) / 2 : (i / (rows.length - 1)) * (W - L - R));
+  const y = (v) => T + (1 - v / top) * (H - T - B);
+  const chart = svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "line-chart", role: "img",
+                             "aria-label": "Words and grammar points learned over time" });
+  for (const v of yTicks) {
+    chart.append(svg("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), class: v ? "grid" : "baseline" }));
+    const t = svg("text", { x: L - 6, y: y(v) + 4, class: "axis", "text-anchor": "end" });
+    t.textContent = num(v);
+    chart.append(t);
+  }
+  [[0, "start"], [rows.length - 1, "end"]].forEach(([i, anchor]) => {
+    if (i === 0 && rows.length === 1) return;
+    const t = svg("text", { x: x(i), y: H - 6, class: "axis", "text-anchor": rows.length === 1 ? "middle" : anchor });
+    t.textContent = day(rows[i].date);
+    chart.append(t);
+  });
+  for (const [key, name, cls] of series) {
+    if (rows.length > 1) {
+      chart.append(svg("polyline", { points: rows.map((r, i) => `${x(i)},${y(r[key])}`).join(" "), class: `line ${cls}` }));
+    }
+    const last = rows[rows.length - 1];
+    chart.append(svg("circle", { cx: x(rows.length - 1), cy: y(last[key]), r: 4, class: `dot ${cls}` }));
+  }
+  // End labels: move the lower one down when the two values would overlap.
+  const ends = series.map(([key, name]) => ({ name, v: rows[rows.length - 1][key], y: y(rows[rows.length - 1][key]) }))
+    .sort((a, b) => a.y - b.y);
+  if (ends[1].y - ends[0].y < 14) ends[1].y = ends[0].y + 14;
+  for (const e of ends) {
+    const t = svg("text", { x: x(rows.length - 1) + 8, y: e.y + 4, class: "end-label" });
+    t.textContent = `${num(e.v)} ${e.name === "Words" ? "words" : "grammar"}`;
+    chart.append(t);
+  }
+  // Crosshair: the nearest day to the pointer, with both values in the tooltip.
+  const cross = svg("line", { y1: T, y2: H - B, class: "cross", visibility: "hidden" });
+  const hit = svg("rect", { x: L, y: T, width: W - L - R, height: H - T - B, class: "hit" });
+  chart.append(cross, hit);
+  hit.addEventListener("pointermove", (e) => {
+    const box = chart.getBoundingClientRect();
+    const px = ((e.clientX - box.left) / box.width) * W;
+    const i = rows.length === 1 ? 0 : Math.round(((px - L) / (W - L - R)) * (rows.length - 1));
+    const r = rows[Math.max(0, Math.min(rows.length - 1, i))];
+    const cx = x(rows.indexOf(r));
+    cross.setAttribute("x1", cx);
+    cross.setAttribute("x2", cx);
+    cross.setAttribute("visibility", "visible");
+    showTip(`${day(r.date)}: ${plural(r.words, "word")}, ${plural(r.grammar, "grammar point")}`, e.clientX, e.clientY);
+  });
+  hit.addEventListener("pointerleave", () => {
+    cross.setAttribute("visibility", "hidden");
+    $("tip").hidden = true;
+  });
+  const key = el("div", "", "legend");
+  for (const [, name, cls] of series) key.append(el("span", "", `swatch ${cls}`), el("span", name));
+  $("over-time").replaceChildren(key, chart);
+}
+
+const LEVELS = [["strong", "Strong (80%+)"], ["fading", "Fading (50–79%)"], ["weak", "Weak (under 50%)"], ["never", "Not practiced yet"]];
+
+function stackedBar(label, counts) {
+  const total = LEVELS.reduce((s, [k]) => s + counts[k], 0);
+  const row = el("div", "", "stack-row");
+  row.append(el("div", label, "stack-label"));
+  if (!total) {
+    row.append(el("div", "Nothing learned yet.", "muted"));
+    return row;
+  }
+  const bar = el("div", "", "stack");
+  for (const [k, name] of LEVELS) {
+    if (!counts[k]) continue;
+    const seg = el("div", "", `seg ${k}`);
+    seg.style.flexGrow = counts[k];
+    seg.dataset.tip = `${name}: ${num(counts[k])} of ${num(total)}`;
+    bar.append(seg);
+  }
+  row.append(bar, el("div", LEVELS.map(([k, name]) => `${name.split(" (")[0]} ${num(counts[k])}`).join(" · "), "muted"));
+  return row;
+}
+
+function showConfidence(c) {
+  const key = el("div", "", "legend");
+  for (const [k, name] of LEVELS) key.append(el("span", "", `swatch ${k}`), el("span", name));
+  $("confidence").replaceChildren(key, stackedBar("Words", c.words), stackedBar("Grammar", c.grammar));
+}
+
+function progress(learned, total, cls, what) {
+  const td = el("td");
+  if (!total) {
+    td.append(el("span", "—", "muted"));
+    return td;
+  }
+  const wrap = el("div", "", "progress-cell");
+  const track = el("div", "", "track small");
+  const fill = el("div", "", `fill ${cls}`);
+  fill.style.width = `${(learned / total) * 100}%`;
+  track.append(fill);
+  track.dataset.tip = `${num(learned)} of ${plural(total, what)} learned`;
+  wrap.append(track, el("span", `${num(learned)}/${num(total)}`, "progress-num"));
+  td.append(wrap);
+  return td;
+}
+
+function showLessons(rows) {
+  const t = el("table", "", "lesson-table");
+  const head = el("tr");
+  for (const [h, cls] of [["Lesson", ""], ["Words", ""], ["Grammar", ""], ["Confidence", "num"]]) head.append(el("th", h, cls));
+  t.append(head);
+  for (const r of rows) {
+    const tr = el("tr", "", r.complete ? "complete" : "");
+    tr.append(
+      el("td", r.complete ? `${r.lesson} ✓` : `${r.lesson}`),
+      progress(r.words_learned, r.words_total, "s1", "word"),
+      progress(r.grammar_learned, r.grammar_total, "s2", "grammar point"),
+      el("td", pctOrDash(r.avg_confidence), "num"),
+    );
+    t.append(tr);
+  }
+  $("lessons").replaceChildren(rows.length ? t : el("p", "No lessons loaded.", "muted"));
+}
+
+function simpleTable(rows, columns, empty) {
+  if (!rows.length) return el("p", empty, "muted");
+  const t = el("table");
+  const head = el("tr");
+  for (const [name, , cls] of columns) head.append(el("th", name, cls || ""));
+  t.append(head);
+  for (const r of rows) {
+    const tr = el("tr");
+    for (const [, value, cls] of columns) {
+      const v = value(r);
+      tr.append(v instanceof Node ? v : el("td", `${v}`, cls || ""));
+    }
+    t.append(tr);
+  }
+  return t;
+}
+
+function showMistakes(m) {
+  $("missed-words").replaceChildren(simpleTable(m.words, [
+    ["Korean", (w) => w.hangul, "korean-cell"],
+    ["English", (w) => w.english],
+    ["Lesson", (w) => w.lesson, "num"],
+    ["Missed", (w) => `${num(w.fails)} of ${num(w.attempts)}`, "num"],
+    ["Fail rate", (w) => pct(w.fail_rate), "num"],
+  ], "No missed words yet."));
+  $("missed-grammar").replaceChildren(simpleTable(m.grammar, [
+    ["Point", (p) => {
+      const td = el("td");
+      const a = el("a", p.title);
+      a.href = `/grammar?point=${encodeURIComponent(p.id)}`;
+      td.append(a);
+      return td;
+    }],
+    ["Lesson", (p) => p.lesson, "num"],
+    ["Wrong", (p) => num(p.incorrect), "num"],
+    ["Almost", (p) => num(p.almost), "num"],
+    ["Answers", (p) => num(p.attempts), "num"],
+  ], "No wrong grammar answers yet."));
+}
+
+async function load() {
+  try {
+    data = await api(`/api/dashboard?lesson=${$("lesson").value}&tz=${new Date().getTimezoneOffset()}`);
+    showTiles(data.tiles);
+    showGoal(data.goal);
+    showNext(data.next);
+    showCalendar(data.activity, data.streak, data.goal.target);
+    showOverTime(data.learned_over_time);
+    showConfidence(data.confidence);
+    showLessons(data.lessons);
+    showMistakes(data.mistakes);
+  } catch (e) {
+    showError(e.message);
+  }
+}
+
+$("lesson").addEventListener("change", () => {
+  saveLesson($("lesson").value);
+  load();
+});
+loadLessons()
+  .then((ok) => ok && load())
+  .catch((e) => showError(e.message));
+</script>
+</body>
+</html>

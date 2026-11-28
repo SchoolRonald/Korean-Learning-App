@@ -3,14 +3,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.db import DB_PATH, connect, init_db
 from app.drill import grade_word, record_word_attempt
-from app import grammar, jev, practice, profile
+from app import dashboard, grammar, jev, practice, profile
 from app.checker import answer_variants
 from app.learn import HANGUL, batch, cloze_check, english_ok, get_word, mark_learned
 from app.llm import LLMError, usage_summary
@@ -138,6 +138,10 @@ class GrammarWhy(BaseModel):
     answer: str
 
 
+class GoalChange(BaseModel):
+    target: int = Field(ge=1, le=dashboard.MAX_GOAL)
+
+
 class GrammarQuestion(BaseModel):
     point: str
     lesson: int
@@ -168,6 +172,11 @@ def words_page():
 @app.get("/sentences")
 def sentences_page():
     return FileResponse(STATIC / "sentences.html")
+
+
+@app.get("/dashboard")
+def dashboard_page():
+    return FileResponse(STATIC / "dashboard.html")
 
 
 @app.get("/stats")
@@ -266,6 +275,17 @@ def api_sentence_why(body: SentenceWhy):
 def api_stats(lesson: int, topic: int | None = None):
     return {**summary(db(), lesson, topic_ids=scope_ids(topic)),
             "grammar": practice.grammar_summary(db(), lesson), "notes": profile.notes(db())}
+
+
+@app.get("/api/dashboard")
+def api_dashboard(lesson: int, tz: int = Query(0, ge=-14 * 60, le=14 * 60)):
+    return dashboard.dashboard(db(), lesson, tz)
+
+
+@app.post("/api/dashboard/goal")
+def api_dashboard_goal(body: GoalChange):
+    dashboard.set_goal(db(), body.target)
+    return {"target": body.target}
 
 
 @app.post("/api/topics")

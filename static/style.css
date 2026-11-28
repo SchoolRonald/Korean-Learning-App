@@ -127,3 +127,64 @@ td.num, th.num { text-align: right; }
 .quiz-feedback { margin: 0.5rem 0 0; }
 .quiz-feedback:empty { margin: 0; }
 .box { border: 1px solid #ddd; border-radius: 6px; padding: 0.5rem 1rem; margin: 1.5rem 0; }
+/* Dashboard. Chart colors come from a palette checked for color blindness: blue and orange for
+   the two series, and one blue from light to dark for the calendar and confidence levels. */
+.dash { --series-1: #257de0; --series-2: #f47230; --grid: #e6e6e6; --track: #efefef;
+        --lv1: #b6d5f8; --lv2: #6aabf1; --lv3: #2370cd; --lv4: #0f4a96;
+        --strong: #1757ac; --fading: #338ced; --weak: #84b9f3; --never: #d6d6d6; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.6rem; margin: 1rem 0; }
+.tile { border: 1px solid #ddd; border-radius: 6px; padding: 0.6rem 0.8rem; }
+.tile-label { font-size: 0.85rem; color: #444; }
+.tile-value { font-size: 1.8rem; font-weight: bold; line-height: 1.2; }
+.track { height: 0.9rem; background: var(--track); border-radius: 4px; overflow: hidden; max-width: 30rem; }
+.track.small { height: 0.6rem; flex: 1; min-width: 3rem; }
+.fill { height: 100%; background: var(--series-1); border-radius: 0 4px 4px 0; }
+.fill.s2 { background: var(--series-2); }
+.goal-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.goal-edit button { margin-top: 0; }
+#goal-target { width: 5rem; font-size: 1rem; padding: 0.3rem; }
+.next li { margin-bottom: 0.3rem; }
+.streak-now { font-weight: bold; }
+.calendar { width: 100%; max-width: 30rem; display: block; }
+.calendar rect { fill: var(--track); }
+.calendar rect.lv1, .swatch.lv1 { fill: var(--lv1); background: var(--lv1); }
+.calendar rect.lv2, .swatch.lv2 { fill: var(--lv2); background: var(--lv2); }
+.calendar rect.lv3, .swatch.lv3 { fill: var(--lv3); background: var(--lv3); }
+.calendar rect.lv4, .swatch.lv4 { fill: var(--lv4); background: var(--lv4); }
+.calendar rect.today { stroke: #191919; stroke-width: 1; }
+.swatch.lv0 { background: var(--track); }
+svg .axis { font-size: 9px; fill: #666; }
+.line-chart { width: 100%; display: block; }
+.line-chart .axis { font-size: 11px; }
+.line-chart .grid { stroke: var(--grid); stroke-width: 1; }
+.line-chart .baseline { stroke: #bbb; stroke-width: 1; }
+.line-chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.line-chart .line.s1 { stroke: var(--series-1); }
+.line-chart .line.s2 { stroke: var(--series-2); }
+.line-chart .dot { stroke: #fff; stroke-width: 2; }
+.line-chart .dot.s1 { fill: var(--series-1); }
+.line-chart .dot.s2 { fill: var(--series-2); }
+.line-chart .end-label { font-size: 11px; fill: #191919; }
+.line-chart .cross { stroke: #999; stroke-width: 1; }
+.line-chart .hit { fill: transparent; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem; font-size: 0.85rem; margin: 0.4rem 0; }
+.swatch { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 2px; }
+.swatch.s1 { background: var(--series-1); }
+.swatch.s2 { background: var(--series-2); }
+.swatch.strong, .seg.strong { background: var(--strong); }
+.swatch.fading, .seg.fading { background: var(--fading); }
+.swatch.weak, .seg.weak { background: var(--weak); }
+.swatch.never, .seg.never { background: var(--never); }
+.stack-row { margin: 0.75rem 0; }
+.stack-label { font-weight: bold; font-size: 0.9rem; }
+.stack { display: flex; gap: 2px; height: 1.2rem; max-width: 30rem; margin: 0.2rem 0; }
+.seg { min-width: 4px; }
+.seg:first-child { border-radius: 4px 0 0 4px; }
+.seg:last-child { border-radius: 0 4px 4px 0; }
+.seg:only-child { border-radius: 4px; }
+.lesson-table td { vertical-align: middle; }
+.progress-cell { display: flex; align-items: center; gap: 0.4rem; }
+.progress-num { font-size: 0.8rem; color: #444; min-width: 3.5rem; }
+.lesson-table tr.complete td:first-child { color: #1a7f37; font-weight: bold; }
+.tip { position: fixed; z-index: 10; pointer-events: none; background: #191919; color: #fff; font-size: 0.8rem;
+       padding: 0.25rem 0.5rem; border-radius: 4px; max-width: 16rem; }

@@ -75,6 +75,20 @@ Spacing does not count against you, and entries with notes accept each listed fo
 
 Every tab has an optional **Topic** box next to the lesson selector. Type a topic in your own words ("food", "days of the week", "getting around town") and press Apply: the AI picks the matching words at or below your selected lesson, so a beginner never gets advanced words. All tabs then use only that topic's words (Sentences use them as focus words and still allow your other learned words for grammar). Each topic and lesson is resolved once (one AI call, a few seconds) and saved; using it again is free. The word picks are not validated. Clear the topic to go back to all words.
 
+## Dashboard
+
+http://localhost:8000/dashboard is the at-a-glance view:
+- summary tiles
+- today's goal (answers per day; change it on the page)
+- links for what to do next
+- your study streak and a 26-week activity calendar
+- words and grammar learned over time
+- how many learned items are strong, fading or weak
+- progress per lesson
+- your most-missed words and grammar points
+
+Days follow your computer's time zone. See [SPEC.md](SPEC.md).
+
 ## Stats
 
 http://localhost:8000/stats shows your weakest words (highest fail rate), the words you haven't seen in the longest time, and every word sorted by **confidence**: an estimate of how likely you are to spell it right now. Confidence = accuracy x time decay x answer decay. Accuracy is (correct + 1) / (attempts + 2). Both decays count from your last correct answer: time decay halves every *half-life* days since then, and answer decay every *half-life* x 10 drill answers since then, so forgetting also shows within one session. A wrong answer can only lower confidence, and a word never answered correctly is 0%. The half-life starts at 1 (1 day, 10 answers) after a miss and doubles with each correct answer in a row, up to 64. Only spelling-drill answers count. The spelling drill uses the same score: it picks randomly from the 5 least confident words (never-practiced words first).
