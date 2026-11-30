@@ -28,6 +28,7 @@
     <div>
       <button id="known" class="tab" hidden>I already know this</button>
       <span id="learned-note" class="correct" hidden>✓ Learned</span>
+      <button id="unlearn" class="tab" hidden>Unlearn</button>
     </div>
   </div>
 
@@ -154,7 +155,9 @@ async function openPoint(id) {
 }
 
 function showLearned(learned) {
+  closeConfirms();
   $("known").hidden = learned;
+  $("unlearn").hidden = !learned;
   $("learned-note").hidden = !learned;
   $("practice-go").textContent = learned ? "Practice this point again" : "Practice this point";
 }
@@ -304,10 +307,19 @@ function shownExplanation() {
 function startPractice() {
   const queue = [...point.practice_plan];
   const misses = {};
+  let last = null;  // the item answered last: {type, requeued}
   let done = 0;
   let total = queue.length;
   show("practice-view");
   $("drill").hidden = true;
+  // Takes back the repeat that a miss added.
+  const dropRepeat = () => {
+    if (!last.requeued) return;
+    queue.pop();
+    total -= 1;
+    misses[last.type] -= 1;
+    last.requeued = false;
+  };
   return startDrill({
     source: "practice",
     itemUrl: () => (queue.length
@@ -317,13 +329,23 @@ function startPractice() {
     shown: () => (done === 0 ? shownExplanation() : null),
     answered: (result) => {
       const type = queue.shift();
+      last = { type, requeued: false };
       done += 1;
       if (result.correct) return;
       misses[type] = (misses[type] || 0) + 1;
       if (misses[type] <= MAX_RETRIES) {
         queue.push(type);
         total += 1;
+        last.requeued = true;
       }
+    },
+    accepted: dropRepeat,
+    // A reported item does not count, so its type is asked again.
+    reported: (answered) => {
+      if (!answered) return;
+      dropRepeat();
+      queue.unshift(last.type);
+      done -= 1;
     },
     finished: finishPoint,
     failed: (e) => $("drill-status").replaceChildren(el("p", e.message, "wrong")),
@@ -369,7 +391,17 @@ $("like-go").addEventListener("click", () => {
 onEnter($("help-text"), ask);
 $("practice-go").addEventListener("click", () => startPractice().catch((e) => showError(e.message)));
 $("back-to-lesson").addEventListener("click", backToLesson);
-$("known").addEventListener("click", () => finishPoint().catch((e) => showError(e.message)));
+confirmFirst($("known"), "Mark this point as learned without practicing it?", "Yes, I know it",
+  () => finishPoint().catch((e) => showError(e.message)));
+confirmFirst($("unlearn"), "Unlearn this point? It leaves review and Sentences. Your answers are kept.", "Unlearn",
+  async () => {
+    try {
+      await api("/api/grammar/unlearn", postJson({ point: point.id }));
+      showLearned(false);
+    } catch (e) {
+      showError(e.message);
+    }
+  });
 
 initGrammarDebug();
 initDrill();

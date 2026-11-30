@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gongbu Word List</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<nav id="nav" data-page="/progress/words"></nav>
+<h1>Word list</h1>
+
+<div class="word-tools">
+  <input id="search" type="search" autocomplete="off" spellcheck="false"
+         placeholder="Search Korean, English or romanization">
+  <label><input type="checkbox" id="everything"> Include words not learned yet</label>
+</div>
+<p class="muted" id="count"></p>
+<div id="words"></div>
+<div id="feedback"></div>
+
+<script src="/static/romanize.js"></script>
+<script src="/static/common.js"></script>
+<script>
+const SHOWN = 200;
+let words = [];
+let sort = { key: "lesson", down: false };
+
+const COLUMNS = [
+  { key: "hangul", label: "Korean", cell: (w) => koreanCell(w.hangul) },
+  { key: "english", label: "English", cell: (w) => el("td", w.english) },
+  { key: "lesson", label: "Lesson", cell: (w) => el("td", `${w.lesson}`, "num"), num: true },
+  { key: "confidence", label: "Spelling", cell: (w) => el("td", w.learned ? pct(w.confidence) : "-", "num"), num: true },
+  { key: "meaning_confidence", label: "Meaning",
+    cell: (w) => el("td", w.learned ? pct(w.meaning_confidence) : "-", "num"), num: true },
+  { key: "learned", label: "Learned", cell: learnedCell },
+];
+
+function learnedCell(w) {
+  const cell = el("td");
+  if (!w.learned) return cell;
+  const button = el("button", "Unlearn", "tab");
+  cell.append(button);
+  confirmFirst(button, `Unlearn ${w.hangul}? Its answers are kept.`, "Unlearn", async () => {
+    try {
+      await api("/api/learn/undo", postJson({ word_id: w.id }));
+    } catch (e) {
+      showError(e.message);
+      return;
+    }
+    w.learned = false;
+    render();
+  });
+  return cell;
+}
+
+function matches(w, query) {
+  return !query || w.hangul.includes(query) || w.english.toLowerCase().includes(query) || w.roman.includes(query);
+}
+
+function compare(a, b) {
+  const [x, y] = [a[sort.key], b[sort.key]];
+  const order = typeof x === "string" ? x.localeCompare(y, "ko") : x - y;
+  return (sort.down ? -order : order) || a.lesson - b.lesson || a.id - b.id;
+}
+
+function header(column) {
+  const th = el("th", "", column.num ? "num" : "");
+  const arrow = sort.key === column.key ? (sort.down ? " ▼" : " ▲") : "";
+  const button = el("button", `${column.label}${arrow}`);
+  button.addEventListener("click", () => {
+    sort = { key: column.key, down: sort.key === column.key && !sort.down };
+    render();
+  });
+  th.append(button);
+  return th;
+}
+
+function render() {
+  const query = $("search").value.trim().toLowerCase().normalize("NFC");
+  const everything = $("everything").checked;
+  const found = words.filter((w) => (everything || w.learned) && matches(w, query)).sort(compare);
+  const shown = found.slice(0, SHOWN);
+  $("count").textContent = found.length > shown.length
+    ? `${found.length} words. The first ${SHOWN} show. Search to narrow them.`
+    : `${found.length} word${found.length === 1 ? "" : "s"}.`;
+  const table = el("table");
+  const head = el("tr");
+  head.append(...COLUMNS.map(header));
+  table.append(head);
+  for (const w of shown) {
+    const row = el("tr");
+    row.append(...COLUMNS.map((c) => c.cell(w)));
+    table.append(row);
+  }
+  $("words").replaceChildren(shown.length ? table : "");
+}
+
+$("search").addEventListener("input", render);
+$("everything").addEventListener("change", render);
+api("/api/words")
+  .then((list) => {
+    words = list.map((w) => ({ ...w, roman: romanize(w.hangul) }));
+    render();
+  })
+  .catch((e) => showError(e.message));
+</script>
+</body>
+</html>

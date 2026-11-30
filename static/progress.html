@@ -21,10 +21,7 @@ row clear a word.</p>
 <h2>Not seen in a while</h2>
 <div id="stale"></div>
 
-<details>
-  <summary>All learned words by confidence</summary>
-  <div id="words"></div>
-</details>
+<p><a href="/progress/words">Search all your words</a></p>
 
 <h2>Grammar</h2>
 <p id="grammar-summary"></p>
@@ -121,13 +118,6 @@ async function loadStats() {
       ["Last seen", (w) => ago(w.days_since), true],
       CONFIDENCE,
     ], "Nothing practiced yet."));
-    $("words").replaceChildren(table(s.words, [
-      WORD, ENGLISH,
-      ["Lesson", (w) => w.lesson, true],
-      ["Attempts", (w) => w.attempts, true],
-      ["Streak", (w) => w.streak, true],
-      CONFIDENCE,
-    ], "No learned words yet. Start in Learn > Words."));
     showGrammar(s.grammar);
   } catch (e) {
     showError(e.message);

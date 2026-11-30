@@ -6,6 +6,9 @@
 //   shown()            optional: names the explanation read before the first answer
 //   answered(result)   optional: runs after each graded answer
 //   finished()         optional: runs when itemUrl() gives null
+//   accepted()         optional: the learner marked the last answer as right
+//   reported(answered) optional: the learner reported the item on screen
+//   next()             optional: replaces loading another item when Next is pressed
 //   failed(error)      runs when no item could be loaded
 let drill = null;
 let drillBusy = false;
@@ -23,6 +26,7 @@ const PRACTICE_HTML = `
   <div class="choices" id="choices"></div>
   <div id="drill-feedback"></div>
   <button id="drill-next" hidden>Next</button>
+  <div><button id="drill-report" class="tab">Report this question</button></div>
   <details id="drill-lesson">
     <summary>Show the lesson</summary>
     <div id="drill-lesson-body"></div>
@@ -35,7 +39,11 @@ function initDrill() {
     if (drill && drill.done) $("drill-next").click();
     else checkItem($("drill-answer").value);
   });
-  $("drill-next").addEventListener("click", () => nextItem().catch((e) => showError(e.message)));
+  $("drill-next").addEventListener("click", () => {
+    if (drill.next) drill.next();
+    else nextItem().catch((e) => showError(e.message));
+  });
+  confirmFirst($("drill-report"), REPORT_QUESTION, "Report it", reportItem);
   $("drill-next").addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -53,6 +61,21 @@ function initDrill() {
       body.replaceChildren(el("p", e.message, "wrong"));
     }
   });
+}
+
+async function reportItem() {
+  const current = drill;
+  if (!current || !current.item || drillBusy) return;
+  try {
+    await api("/api/grammar/report", postJson({ item_id: current.item.id }));
+  } catch (e) {
+    $("drill-feedback").replaceChildren(el("p", e.message, "wrong"));
+    return;
+  }
+  if (drill !== current) return;
+  if (current.reported) current.reported(current.done);
+  refreshGrammarDebug();
+  await nextItem().catch((e) => showError(e.message));
 }
 
 function startDrill(settings) {
@@ -87,6 +110,7 @@ async function nextItem() {
 }
 
 function renderItem(item) {
+  closeConfirms();
   drill.item = item;
   $("drill-meta").textContent = drill.meta(item);
   $("drill-title").textContent = item.point.title;
@@ -202,7 +226,19 @@ function showVerdict(r, item, answer) {
     nodes.push(el("p", "Checked by Jev (AI, unvalidated): same meaning, spelled exactly right, and uses this point.", "label"));
   }
   if (r.graded_by === "llm") nodes.push(el("p", "Graded by AI (unvalidated). Compare with the answers yourself.", "label"));
-  nodes.push(el("p", `Confidence for this point: ${pct(r.confidence_before)} → ${pct(r.confidence)}`, "muted"));
+  const confidence = el("p", `Confidence for this point: ${pct(r.confidence_before)} → ${pct(r.confidence)}`, "muted");
+  nodes.push(confidence);
+  if (!r.correct) {
+    const current = drill;
+    nodes.push(rightButton("/api/grammar/accept", r.attempt_id, (accepted) => {
+      if (drill !== current || current.item !== item) return;
+      box.replaceChildren(el("p", "✓ You marked this answer as right.", "correct"),
+        el("p", `Confidence for this point: ${pct(r.confidence_before)} → ${pct(accepted.confidence)}`, "muted"));
+      if (current.accepted) current.accepted();
+      refreshGrammarDebug();
+      $("drill-next").focus();
+    }));
+  }
   box.replaceChildren(...nodes);
 }
 

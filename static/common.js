@@ -10,11 +10,16 @@ const MENU = [
     { label: "Ask AI", href: "/learn/ask", help: "Type your own question about Korean and get an answer." },
   ] },
   { label: "Practice", href: "/practice", pages: [
+    { label: "Daily review", href: "/practice/daily", help: "One run that mixes the others until you reach today's goal." },
     { label: "Words", href: "/practice/words", help: "Spell the words you learned, weakest first." },
+    { label: "Meanings", href: "/practice/meanings", help: "Read a Korean word you learned and type what it means." },
     { label: "Sentences", href: "/practice/sentences", help: "Translate short sentences made from your words and grammar." },
     { label: "Grammar review", href: "/practice/grammar", help: "Answer questions on the grammar you learned, weakest first." },
   ] },
-  { label: "Progress", href: "/progress" },
+  { label: "Progress", href: "/progress", pages: [
+    { label: "Overview", href: "/progress", help: "Weak words and grammar points." },
+    { label: "Word list", href: "/progress/words", help: "Search your words." },
+  ] },
   { label: "Settings", href: "/settings", right: true },
 ];
 
@@ -89,8 +94,15 @@ async function api(path, options) {
   refreshUsage();
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(body.detail || `Request failed (${res.status})`), { status: res.status });
+  if (options?.method === "POST") refreshDailyBar();
   return body;
 }
+
+const postJson = (body) => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
 
 function el(tag, text, className) {
   const node = document.createElement(tag);
@@ -149,6 +161,109 @@ function whyButton(path, body) {
   });
   box.append(button);
   return box;
+}
+
+// The button's action runs only after a second click, on a question shown in its place. (Not
+// confirm(): it blocks the whole page.)
+function confirmFirst(button, question, yes, action) {
+  button.addEventListener("click", () => {
+    const box = el("span", "", "confirm");
+    const go = el("button", yes);
+    const cancel = el("button", "Cancel", "cancel");
+    const close = () => {
+      box.remove();
+      button.hidden = false;
+    };
+    go.addEventListener("click", () => { close(); action(); });
+    cancel.addEventListener("click", close);
+    box.append(el("span", typeof question === "function" ? question() : question), go, cancel);
+    button.hidden = true;
+    button.after(box);
+    cancel.focus();
+  });
+}
+
+function closeConfirms() {
+  for (const cancel of document.querySelectorAll(".confirm .cancel")) cancel.click();
+}
+
+// "I was right": overrides a grade the learner disagrees with. done() gets the server's reply.
+function rightButton(path, attemptId, done) {
+  const box = el("div");
+  const button = el("button", "I was right", "tab");
+  button.title = "Counts this answer as right";
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      done(await api(path, postJson({ attempt_id: attemptId })));
+    } catch (e) {
+      button.disabled = false;
+      box.append(el("p", e.message, "wrong"));
+    }
+  });
+  box.append(button);
+  return box;
+}
+
+const REPORT_QUESTION = "Never show this again? Grades it gave you will stop counting.";
+
+// The daily review moves between the practice pages. ?daily=N marks a page as its step N.
+const DAILY_PAGES = {
+  words: "/practice/words", meanings: "/practice/meanings", grammar: "/practice/grammar",
+  sentences: "/practice/sentences",
+};
+const pageQuery = new URLSearchParams(location.search);
+const dailyStep = pageQuery.has("daily") ? Number(pageQuery.get("daily")) || 0 : null;
+const keepGoing = pageQuery.has("extra");  // carry on after the goal is reached
+
+const fetchDaily = () => api(`/api/daily?tz=${new Date().getTimezoneOffset()}`);
+
+async function goToDailyStep(step, extra = keepGoing) {
+  const daily = await fetchDaily();
+  const done = daily.goal.today >= daily.goal.target;
+  if (!daily.plan.length || (done && !extra)) {
+    location.href = "/practice/daily";
+    return;
+  }
+  const page = DAILY_PAGES[daily.plan[step % daily.plan.length]];
+  location.href = `${page}?daily=${step}${extra ? "&extra=1" : ""}`;
+}
+
+const dailyNext = () => goToDailyStep(dailyStep + 1).catch((e) => showError(e.message));
+
+// The word answered last on a page, so the daily review (a new page load each step) does not
+// ask it twice in a row.
+function lastAsked(page, id) {
+  try {
+    if (id !== undefined) sessionStorage.setItem(`last.${page}`, id);
+    return Number(sessionStorage.getItem(`last.${page}`)) || null;
+  } catch {
+    return null;
+  }
+}
+
+function drawDailyBar() {
+  if (dailyStep === null || !$("nav")) return;
+  const bar = el("div", "", "daily-bar");
+  const count = el("b", "Daily review");
+  count.id = "daily-count";
+  const skip = el("button", "Skip to the next one", "tab");
+  skip.addEventListener("click", dailyNext);
+  const stop = el("a", "Stop");
+  stop.href = "/";
+  bar.append(count, skip, stop);
+  $("nav").after(bar);
+  refreshDailyBar();
+}
+
+async function refreshDailyBar() {
+  if (!$("daily-count")) return;
+  try {
+    const { goal } = await fetchDaily();
+    $("daily-count").textContent = goal.today >= goal.target
+      ? `Daily review: goal reached (${goal.today} answers)`
+      : `Daily review: ${goal.today} of ${goal.target} answers today`;
+  } catch {}
 }
 
 function showError(message) {
@@ -257,6 +372,7 @@ function showTopicHistory() {
 }
 
 async function initTopicFilter(onChange) {
+  if (dailyStep !== null) return;  // the daily review covers everything learned
   topicChanged = onChange;
   const input = el("input");
   input.id = "topic";
@@ -365,6 +481,7 @@ async function refreshUsage() {
 
 document.addEventListener("DOMContentLoaded", () => showUsageCounter(debugStored()));
 drawMenu();
+drawDailyBar();
 
 const pct = (x) => `${Math.round(x * 100)}%`;
 

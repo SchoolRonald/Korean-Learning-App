@@ -20,6 +20,7 @@
   <button id="check">Check</button>
   <button id="next">New sentence</button>
 </div>
+<div><button id="report" class="tab" hidden>Report this sentence</button></div>
 
 <div id="feedback"></div>
 <p class="muted">Sentences and grading come from an AI model and have not been validated.
@@ -99,6 +100,8 @@ function referenceLine(s) {
 }
 
 async function nextSentence() {
+  closeConfirms();
+  $("report").hidden = true;
   answered = false;
   $("feedback").replaceChildren(el("p", "Loading...", "muted"));
   $("prompt").textContent = "";
@@ -111,6 +114,7 @@ async function nextSentence() {
     const exclude = sentence ? `&exclude=${sentence.id}` : "";
     sentence = await api(`/api/sentence?${topicQuery()}${exclude}`);
     renderPrompt(sentence);
+    $("report").hidden = false;
     $("feedback").replaceChildren();
     if (sentence.note) $("feedback").append(el("p", sentence.note, "muted"));
     showUsage(sentence.llm);
@@ -127,6 +131,8 @@ async function checkAnswer() {
   const answer = $("answer").value.trim();
   if (!sentence || answered || !answer) return;
   answered = true;
+  closeConfirms();
+  $("report").disabled = true;
   $("check").disabled = true;
   $("answer").disabled = true;
   // Show the reference right away; the AI explanation takes a second or two.
@@ -146,6 +152,29 @@ async function checkAnswer() {
   } catch (e) {
     if (sentence === graded) $("feedback").replaceChildren(reference, el("p", e.message, "wrong"));
   }
+  $("report").disabled = false;
+}
+
+async function reportSentence() {
+  const reported = sentence;
+  try {
+    await api("/api/sentence/report", postJson({ sentence_id: reported.id }));
+  } catch (e) {
+    showError(e.message);
+    return;
+  }
+  refreshDebug();
+  if (sentence === reported) await nextSentence();
+}
+
+function markRight(result, reference, graded, answer) {
+  const right = (items) => (items || []).map((item) => ({ ...item, correct: true }));
+  showResult({
+    ...result, verdict: "correct", reason: "You marked this answer as right.", graded_by: "you",
+    words: right(result.words), grammar: right(result.grammar),
+  }, reference, graded, answer);
+  refreshDebug();
+  $("next").focus();
 }
 
 const VERDICT_TEXT = {
@@ -188,15 +217,20 @@ function showResult(result, reference, graded, answer) {
     parts.push(el("p", "Checked by Jev (AI, unvalidated): same meaning and spelled exactly right. Compare with the reference yourself.", "label"));
   } else if (result.graded_by === "llm") {
     parts.push(el("p", "Graded by AI (unvalidated). Compare with the reference yourself.", "label"));
-  } else {
+  } else if (result.graded_by !== "you") {
     parts.push(el("p", "Not recorded. Compare with the reference yourself.", "muted"));
+  }
+  if (result.attempt_id && result.verdict !== "correct") {
+    parts.push(rightButton("/api/sentence/accept", result.attempt_id,
+      () => markRight(result, reference, graded, answer)));
   }
   $("feedback").replaceChildren(...parts);
 }
 
 onEnter($("answer"), checkAnswer);
 $("check").addEventListener("click", checkAnswer);
-$("next").addEventListener("click", nextSentence);
+$("next").addEventListener("click", () => (dailyStep === null ? nextSentence() : dailyNext()));
+confirmFirst($("report"), REPORT_QUESTION, "Report it", reportSentence);
 initDebug("sentences");
 initTopicFilter(nextSentence)
   .then(nextSentence)

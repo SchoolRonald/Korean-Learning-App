@@ -25,6 +25,7 @@ function review() {
   $("drill").hidden = true;
   return startDrill({
     source: "review",
+    next: dailyStep === null ? null : dailyNext,
     itemUrl: () => `/api/grammar/review${lastPoint ? `?exclude=${encodeURIComponent(lastPoint)}` : ""}`,
     meta: (item) => `Review · ${item.point.pattern}`,
     failed: showReviewError,

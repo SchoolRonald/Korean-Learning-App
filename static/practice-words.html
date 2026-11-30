@@ -39,10 +39,12 @@ async function nextWord() {
   $("answer").disabled = false;
   $("check").disabled = false;
   try {
-    const exclude = word ? `&exclude=${word.id}` : "";
+    const previous = word ? word.id : lastAsked("words");
+    const exclude = previous ? `&exclude=${previous}` : "";
     const choices = setting("multipleChoice") ? "&choices=true" : "";
     word = await api(`/api/next?${topicQuery()}${exclude}${choices}`);
     refreshDebug(word.id);
+    lastAsked("words", word.id);
     $("prompt").textContent = word.english;
     showAnswerMode();
   } catch (e) {
@@ -176,7 +178,7 @@ document.addEventListener("keydown", (e) => {
 });
 onEnter($("answer"), checkAnswer);
 $("check").addEventListener("click", checkAnswer);
-$("next").addEventListener("click", nextWord);
+$("next").addEventListener("click", () => (dailyStep === null ? nextWord() : dailyNext()));
 initDebug("words");
 initTopicFilter(nextWord)
   .then(nextWord)

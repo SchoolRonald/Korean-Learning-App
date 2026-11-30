@@ -128,7 +128,7 @@ function resumeBatch(fresh) {
   } catch {
     return false;
   }
-  if (known.length) $("known-note").textContent = `Marked as known: ${known.map((k) => k.hangul).join(", ")}`;
+  showKnownNote();
   if (queue.length) showItem();
   else nextPhase();
   return true;
@@ -172,6 +172,7 @@ function advance() {
 }
 
 function showItem() {
+  closeConfirms();
   current = queue[0];
   const w = current.word;
   $("answer").value = "";
@@ -414,6 +415,7 @@ async function finishBatch() {
 }
 
 function showFinished(learned) {
+  closeConfirms();
   phase = null;
   renderReps();
   $("choices").hidden = true;
@@ -425,7 +427,7 @@ function showFinished(learned) {
   $("known").hidden = true;
   const skipped = known.length ? [el("p", `Already knew: ${known.map((w) => w.hangul).join(", ")}`, "muted")] : [];
   known = [];
-  $("known-note").textContent = "";
+  showKnownNote();
   const back = el("a", source.back.text);
   back.href = source.back.href;
   const practice = el("a", "Practice them");
@@ -466,13 +468,41 @@ async function markKnown() {
   }
   busy = false;
   known.push(w);
-  $("known-note").textContent = `Marked as known: ${known.map((k) => k.hangul).join(", ")}`;
+  showKnownNote();
   words = words.filter((x) => x.id !== w.id);
   queue = queue.filter((item) => item.word.id !== w.id);
   waiting = false;
   if (!words.length) startBatch();  // the whole batch was known: on to the next words
   else if (queue.length) showItem();
   else nextPhase();
+}
+
+function showKnownNote() {
+  if (!known.length) {
+    $("known-note").replaceChildren();
+    return;
+  }
+  const buttons = known.map((w) => {
+    const undo = el("button", `Undo ${w.hangul}`, "tab");
+    undo.addEventListener("click", () => undoKnown(w, undo));
+    return undo;
+  });
+  $("known-note").replaceChildren("Marked as known: ", ...buttons);
+}
+
+// The word goes back to the new words, so a later batch teaches it.
+async function undoKnown(w, button) {
+  button.disabled = true;
+  try {
+    await api("/api/learn/undo", postJson({ word_id: w.id }));
+  } catch (e) {
+    button.disabled = false;
+    showError(e.message);
+    return;
+  }
+  known = known.filter((k) => k.id !== w.id);
+  showKnownNote();
+  saveBatch();
 }
 
 document.addEventListener("keydown", (e) => {
@@ -504,7 +534,8 @@ $("answer").addEventListener("input", () => {
 });
 onEnter($("answer"), onSubmit);
 $("next").addEventListener("click", () => { if (waiting) advance(); });
-$("known").addEventListener("click", markKnown);
+confirmFirst($("known"), () => `Mark ${current.word.form} as known? You will skip learning it.`, "Yes, I know it",
+  markKnown);
 
 function startSession(chosen) {
   source = chosen;

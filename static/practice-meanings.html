@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gongbu Meanings</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<nav id="nav" data-page="/practice/meanings"></nav>
+<h1>Word meanings</h1>
+
+<div id="topic-filter"></div>
+<span class="muted" id="tally"></span>
+
+<div id="prompt"></div>
+<div id="prompt-roman"></div>
+<input id="meaning-answer" autocomplete="off" spellcheck="false" placeholder="Type the English meaning">
+<div>
+  <button id="check">Check</button>
+  <button id="next">Next</button>
+</div>
+
+<div id="feedback"></div>
+<p class="muted">These answers have their own confidence. They do not change your spelling confidence.</p>
+
+<script src="/static/romanize.js"></script>
+<script src="/static/common.js"></script>
+<script>
+let word = null;
+let answered = false;
+let right = 0, total = 0;
+
+async function nextWord() {
+  answered = false;
+  $("feedback").replaceChildren();
+  $("meaning-answer").value = "";
+  $("meaning-answer").disabled = false;
+  $("check").disabled = false;
+  try {
+    const previous = word ? word.id : lastAsked("meanings");
+    const exclude = previous ? `&exclude=${previous}` : "";
+    word = await api(`/api/recall/next?${topicQuery()}${exclude}`);
+    lastAsked("meanings", word.id);
+    $("prompt").textContent = word.hangul;
+    $("prompt-roman").replaceChildren(romanLine(word.hangul));
+    $("meaning-answer").focus();
+  } catch (e) {
+    word = null;
+    $("prompt").textContent = "";
+    $("prompt-roman").replaceChildren();
+    showError(e.message);
+  }
+}
+
+function showTally() {
+  $("tally").textContent = `${right} / ${total} correct this session`;
+}
+
+const change = (before, after) => el("p", `Meaning confidence: ${pct(before)} → ${pct(after)}`, "muted");
+
+function showResult(result) {
+  const parts = [
+    el("p", result.correct ? "✓ Correct!" : "✗ Not quite.", result.correct ? "correct" : "wrong"),
+    el("p", `${result.hangul} means: ${result.expected}`),
+    change(result.confidence_before, result.confidence),
+  ];
+  if (!result.correct) {
+    const asked = word;
+    parts.push(rightButton("/api/recall/accept", result.attempt_id, (accepted) => {
+      right += 1;
+      showTally();
+      if (word !== asked) return;
+      $("feedback").replaceChildren(el("p", "✓ You marked this answer as right.", "correct"),
+        change(result.confidence_before, accepted.confidence));
+      $("next").focus();
+    }));
+  }
+  $("feedback").replaceChildren(...parts);
+}
+
+async function checkAnswer() {
+  const answer = $("meaning-answer").value.trim();
+  if (!word || answered || !answer) return;
+  answered = true;
+  const asked = word;
+  $("check").disabled = true;
+  try {
+    const result = await api("/api/recall/answer", postJson({ word_id: asked.id, answer }));
+    total += 1;
+    if (result.correct) right += 1;
+    showTally();
+    if (word !== asked) return;
+    showResult(result);
+  } catch (e) {
+    if (word !== asked) return;
+    answered = false;
+    $("check").disabled = false;
+    showError(e.message);
+    return;
+  }
+  $("meaning-answer").disabled = true;
+  $("next").focus();
+}
+
+onEnter($("meaning-answer"), checkAnswer);
+$("check").addEventListener("click", checkAnswer);
+$("next").addEventListener("click", () => (dailyStep === null ? nextWord() : dailyNext()));
+initTopicFilter(nextWord)
+  .then(nextWord)
+  .catch((e) => showError(e.message));
+</script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gongbu Daily Review</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<nav id="nav" data-page="/practice/daily"></nav>
+<h1>Daily review</h1>
+<p class="muted">Mixes spelling, meanings, grammar and sentences, weakest first, until you reach today's goal.
+A new sentence needs a paid AI call.</p>
+
+<div id="daily"></div>
+<div id="feedback"></div>
+
+<script src="/static/romanize.js"></script>
+<script src="/static/common.js"></script>
+<script>
+function startButton(text, extra) {
+  const button = el("button", text, "primary");
+  button.addEventListener("click", () => goToDailyStep(0, extra).catch((e) => showError(e.message)));
+  return button;
+}
+
+function showDaily({ goal, plan }) {
+  if (!plan.length) {
+    const link = el("a", "Learn some words first");
+    link.href = "/learn/words";
+    $("daily").replaceChildren(el("p", "There is nothing to review yet."), link);
+    return;
+  }
+  const left = goal.target - goal.today;
+  $("daily").replaceChildren(...(left > 0
+    ? [el("p", `${goal.today} of ${goal.target} answers today. ${left} to go.`), startButton("Start", false)]
+    : [el("p", `✓ Goal reached: ${goal.today} answers today.`, "correct"), startButton("Keep going", true)]));
+}
+
+fetchDaily().then(showDaily).catch((e) => showError(e.message));
+</script>
+</body>
+</html>
