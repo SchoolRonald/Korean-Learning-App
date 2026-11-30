@@ -275,6 +275,10 @@ The server removes any example, or "right" sentence in Common mistakes, with a s
 
 **No waiting between points**: when a point opens, the server writes the next unlearned point's lesson in the background. Usually it is ready when the learner gets there. A lock makes sure the page and the background job never write the same lesson twice.
 
+**Points about a set of words** (numbers, counters, colors) have a `covers` list in the curriculum: the words the lesson must teach. The dictionary lookups cover only a few words of such a set, and a lesson written from them alone stopped at the number three. The prompt names the words, and the server refuses a main lesson whose tables leave any of them out. These three lists and their summaries were written by hand and are not checked by a native speaker. Custom explanations need not cover the list.
+
+**Rewriting a saved lesson**: `python -m app.rewrite_lesson <point id> ...` makes one paid AI call for each point. Only when the new lesson is accepted does it replace the saved one. The old lesson stays in the database, and the point's unanswered practice items are no longer served, so new ones are written.
+
 **Working indicator**: while the AI writes anything (a lesson, another explanation, an answer), the page shows a spinner, what is being written, and the seconds so far. The two long waits, for a new lesson and for a practice item, use a large highlighted box below the title (on Learn Grammar practice, below "Back to the lesson").
 
 ### Adapting the explanation

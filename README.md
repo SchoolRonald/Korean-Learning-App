@@ -79,6 +79,16 @@ The menu has four sections. **Learn** pages teach new material, and **Practice**
 
 See [SPEC.md](SPEC.md) for the details.
 
+## Rewriting a lesson
+
+A grammar lesson is written once and saved. To write one again (this makes a paid AI call), use the id from the lesson's address:
+
+```
+.venv/bin/python -m app.rewrite_lesson numbers-two-systems
+```
+
+The old lesson is replaced only when the new one is accepted, and it stays in the database.
+
 ## Topics
 
 Type a topic in your own words ("food", "days of the week", "getting around town"). **Learn > Words > Topic** shows the matching words and teaches new ones. Practice > Words, Practice > Sentences and Progress have an optional topic box that narrows them to learned topic words. Jev scores each word once per topic (Haiku does it when Jev cannot). The word picks are not validated.
