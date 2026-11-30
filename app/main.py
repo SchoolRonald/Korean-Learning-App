@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from app.db import DB_PATH, connect, init_db
 from app.drill import grade_word, record_word_attempt
-from app import dashboard, grammar, jev, practice, profile
+from app import ask, dashboard, grammar, jev, practice, profile
 from app.checker import answer_variants
 from app.learn import HANGUL, batch, cloze_check, english_ok, get_word, mark_learned
 from app.llm import LLMError, usage_summary
@@ -123,6 +123,12 @@ class GrammarAnswer(BaseModel):
     shown: str | None = None
 
 
+class AskQuestion(BaseModel):
+    chat: int | None = None
+    question: str
+    lesson: int
+
+
 class ProfileChange(BaseModel):
     add: str | None = None
     remove: int | None = None
@@ -155,6 +161,7 @@ PAGES = {
     "/learn/basics": "basics.html",
     "/learn/words": "learn-words.html",
     "/learn/grammar": "learn-grammar.html",
+    "/learn/ask": "learn-ask.html",
     "/practice": "practice.html",
     "/practice/words": "practice-words.html",
     "/practice/sentences": "practice-sentences.html",
@@ -302,6 +309,30 @@ def api_topics(body: TopicRequest):
         raise HTTPException(404, str(e))
     except LLMError as e:
         raise HTTPException(503, str(e))
+
+
+def ask_call(fn, *args):
+    try:
+        return fn(*args)
+    except ask.AskError as e:
+        raise HTTPException(e.status, str(e))
+    except LLMError as e:
+        raise HTTPException(503, str(e))
+
+
+@app.get("/api/ask/chats")
+def api_ask_chats():
+    return ask.chats(db())
+
+
+@app.get("/api/ask")
+def api_ask_chat(chat: int):
+    return {"messages": ask_call(ask.messages, db(), chat)}
+
+
+@app.post("/api/ask")
+def api_ask(body: AskQuestion):
+    return {**ask_call(ask.ask, db(), body.question, body.lesson, body.chat), "llm": usage_summary()}
 
 
 @app.get("/api/usage")

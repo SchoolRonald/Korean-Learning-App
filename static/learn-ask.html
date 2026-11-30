@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gongbu Ask AI</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<nav id="nav" data-page="/learn/ask"></nav>
+<h1>Ask AI</h1>
+<p class="muted">Ask anything about the Korean language or Korean culture. You can ask follow-up questions.</p>
+
+<label>Up to lesson <select id="lesson"></select></label>
+<div id="chat"></div>
+<div id="status"></div>
+<div class="ask">
+  <input id="ask-text" autocomplete="off" maxlength="500" placeholder="e.g. How do I order food politely?">
+  <button id="ask-send">Ask</button>
+</div>
+<a href="/learn/ask" id="new-chat" hidden>Start a new chat</a>
+<p class="label">AI-written, not validated by a native speaker.</p>
+
+<details id="earlier" hidden>
+  <summary>Earlier chats</summary>
+  <ul id="chat-list"></ul>
+</details>
+<div id="feedback"></div>
+
+<script src="/static/common.js"></script>
+<script src="/static/grammar-lesson.js"></script>
+<script>
+// ?chat=id is the chat on screen. Without it the page starts a new chat.
+let chatId = Number(new URLSearchParams(location.search).get("chat")) || null;
+let sending = false;
+
+async function showChats() {
+  const chats = await api("/api/ask/chats");
+  $("earlier").hidden = !chats.length;
+  $("chat-list").replaceChildren(...chats.map((c) => {
+    const link = el("a", c.title);
+    link.href = `/learn/ask?chat=${c.chat}`;
+    const li = el("li", "", c.chat === chatId ? "here" : "");
+    li.append(link, el("span", ` · ${c.questions} question${c.questions > 1 ? "s" : ""}`, "muted"));
+    return li;
+  }));
+}
+
+function startNewChatLink() {
+  $("new-chat").hidden = chatId === null;
+}
+
+async function send() {
+  const question = $("ask-text").value.trim();
+  if (!question || sending) return;
+  sending = true;
+  $("ask-send").disabled = true;
+  $("status").replaceChildren(spinner("Thinking about your question"));
+  try {
+    const reply = await api("/api/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat: chatId, question, lesson: Number($("lesson").value) }),
+    });
+    chatId = reply.chat;
+    history.replaceState(null, "", `/learn/ask?chat=${chatId}`);
+    $("chat").append(renderAnswer(reply));
+    $("ask-text").value = "";
+    $("status").replaceChildren();
+    startNewChatLink();
+    await showChats();
+  } catch (e) {
+    $("status").replaceChildren(el("p", e.message, "wrong"));
+  }
+  sending = false;
+  $("ask-send").disabled = false;
+  $("ask-text").focus();
+}
+
+$("ask-send").addEventListener("click", send);
+onEnter($("ask-text"), send);
+
+(async () => {
+  if (!(await loadLessons())) return;
+  $("lesson").addEventListener("change", () => saveLesson($("lesson").value));
+  if (chatId !== null) {
+    try {
+      const data = await api(`/api/ask?chat=${chatId}`);
+      $("chat").replaceChildren(...data.messages.map(renderAnswer));
+    } catch (e) {
+      chatId = null;
+      showError(e.message);
+    }
+  }
+  startNewChatLink();
+  await showChats();
+  $("ask-text").focus();
+})().catch((e) => showError(e.message));
+</script>
+</body>
+</html>
