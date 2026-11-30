@@ -649,7 +649,7 @@ Show progress for words and grammar, and explain how confidence works.
 
 ### API
 
-`GET /api/stats?topic` returns the word numbers, `lists` (learned and total for the course and the common words), `grammar` (total, learned, average confidence, weakest, all learned points) and `notes`. A word on both lists counts in both, and once in the total.
+`GET /api/stats?topic` returns the word numbers, `lists` (learned and total for the course and the common words), `grammar` (total, learned, average confidence, weakest, all learned points). A word on both lists counts in both, and once in the total.
 
 ### Acceptance criteria
 
