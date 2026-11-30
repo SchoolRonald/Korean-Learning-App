@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gongbu Stats</title>
+<title>Gongbu Progress</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<p><a href="/basics">Basics and Introduction</a> | <a href="/">Learn Words</a> | <a href="/grammar">Learn Grammar</a> | <a href="/words">Words</a> | <a href="/sentences">Sentences</a> | <a href="/dashboard">Dashboard</a> | <b>Stats</b></p>
-<h1>Stats</h1>
+<nav id="nav" data-page="/progress"></nav>
+<h1>Progress</h1>
 
 <label>Up to lesson <select id="lesson"></select></label>
 <p id="summary"></p>
@@ -93,7 +93,7 @@ const CONFIDENCE = ["Confidence", (w) => confidenceCell(w.confidence), true];
 function pointLink(p) {
   const td = el("td");
   const a = el("a", p.title);
-  a.href = `/grammar?point=${encodeURIComponent(p.id)}`;
+  a.href = `/learn/grammar?point=${encodeURIComponent(p.id)}`;
   td.append(a);
   return td;
 }
@@ -102,7 +102,7 @@ function showGrammar(g, notes) {
   $("grammar-summary").textContent =
     `Learned ${g.learned} of ${g.total} grammar points. Average confidence ${pct(g.avg_confidence)}.`;
   const columns = [["Point", pointLink], ["Lesson", (p) => p.lesson, true], ["Answers", (p) => p.attempts, true], CONFIDENCE];
-  $("grammar-weakest").replaceChildren(table(g.weakest, columns, "No learned grammar points yet. Start in Learn Grammar."));
+  $("grammar-weakest").replaceChildren(table(g.weakest, columns, "No learned grammar points yet. Start in Learn > Grammar."));
   $("grammar-points").replaceChildren(table(g.points, columns, "No learned grammar points yet."));
   $("notes").replaceChildren(...(notes.length
     ? notes.map((n) => el("li", n.source === "learner" ? `${n.text} (yours)` : n.text))
@@ -130,7 +130,7 @@ async function loadStats() {
       ["Attempts", (w) => w.attempts, true],
       ["Streak", (w) => w.streak, true],
       CONFIDENCE,
-    ], "No learned words yet. Start in the Learn tab."));
+    ], "No learned words yet. Start in Learn > Words."));
     showGrammar(s.grammar, s.notes);
   } catch (e) {
     showError(e.message);

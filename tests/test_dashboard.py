@@ -162,7 +162,7 @@ def test_next_steps(conn):
     learn(conn, "물")
     learn_point(conn, "topic")
     steps = dashboard.dashboard(conn, 2, now=NOW)["next"]
-    assert [s["href"] for s in steps] == ["/words", "/words", "/", "/grammar?point=topic", "/grammar"]
+    assert [s["href"] for s in steps] == ["/practice/words", "/practice/words", "/learn/words", "/learn/grammar?point=topic", "/learn/grammar"]
     assert steps[0]["text"] == "Answer 20 more to reach today's goal of 20"
     assert "1 words" in steps[1]["text"] and "2 left" in steps[2]["text"]
 
@@ -204,8 +204,5 @@ def test_mistakes(conn):
     assert m1["words"] == [] and [p["id"] for p in m1["grammar"]] == ["topic"]
 
 
-def test_dashboard_page_and_nav(client):
-    assert "Dashboard" in client.get("/dashboard").text
-    for page in ["/", "/basics", "/grammar", "/words", "/sentences", "/stats", "/dashboard"]:
-        nav = client.get(page).text.split("<body>")[1].split("</p>")[0]
-        assert nav.index("Dashboard") < nav.index("Stats"), page
+def test_home_page_is_the_dashboard(client):
+    assert 'id="calendar"' in client.get("/").text

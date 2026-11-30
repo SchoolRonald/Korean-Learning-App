@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<p><a href="/basics">Basics and Introduction</a> | <a href="/">Learn Words</a> | <a href="/grammar">Learn Grammar</a> | <a href="/words">Words</a> | <b>Sentences</b> | <a href="/dashboard">Dashboard</a> | <a href="/stats">Stats</a></p>
+<nav id="nav" data-page="/practice/sentences"></nav>
 <h1>Sentence practice</h1>
 
 <label>Up to lesson <select id="lesson"></select></label>
@@ -156,7 +156,7 @@ function verdictList(label, items, grammar) {
     const mark = el("span", item.correct ? "✓ " : "✗ ", item.correct ? "correct" : "wrong");
     if (grammar) {
       const a = el("a", item.title);
-      a.href = `/grammar?point=${encodeURIComponent(item.id)}`;
+      a.href = `/learn/grammar?point=${encodeURIComponent(item.id)}`;
       line.append(mark, a);
     } else {
       line.append(mark, hintSpan(item.hangul, `${item.hangul} = ${item.english}`, ""));

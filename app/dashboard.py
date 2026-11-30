@@ -102,19 +102,19 @@ def next_steps(words, points, goal, max_lesson):
     steps = []
     left = goal["target"] - goal["today"]
     if left > 0:
-        steps.append({"text": f"Answer {left} more to reach today's goal of {goal['target']}", "href": "/words"})
+        steps.append({"text": f"Answer {left} more to reach today's goal of {goal['target']}", "href": "/practice/words"})
     review = sum(1 for w in learned_words if w["confidence"] < STRONG)
     if review:
-        steps.append({"text": f"Review {review} words that are weak or fading", "href": "/words"})
+        steps.append({"text": f"Review {review} words that are weak or fading", "href": "/practice/words"})
     new_words = len(words) - len(learned_words)
     if new_words:
-        steps.append({"text": f"Learn new words ({new_words} left up to lesson {max_lesson})", "href": "/"})
+        steps.append({"text": f"Learn new words ({new_words} left up to lesson {max_lesson})", "href": "/learn/words"})
     if learned_points and learned_points[0]["confidence"] < STRONG:
         p = learned_points[0]
-        steps.append({"text": f"Review your weakest grammar point: {p['title']}", "href": f"/grammar?point={p['id']}"})
+        steps.append({"text": f"Review your weakest grammar point: {p['title']}", "href": f"/learn/grammar?point={p['id']}"})
     new_points = len(points) - len(learned_points)
     if new_points:
-        steps.append({"text": f"Learn a new grammar point ({new_points} left up to lesson {max_lesson})", "href": "/grammar"})
+        steps.append({"text": f"Learn a new grammar point ({new_points} left up to lesson {max_lesson})", "href": "/learn/grammar"})
     return steps
 
 

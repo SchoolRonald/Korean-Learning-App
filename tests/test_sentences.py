@@ -373,11 +373,11 @@ def test_api_sentence_llm_error_is_503(client, fake):
 def test_api_sentence_not_ready_is_404(client, monkeypatch):
     monkeypatch.setattr(sentences, "MIN_LEARNED", 50)
     res = client.get("/api/sentence", params={"lesson": 1})
-    assert res.status_code == 404 and "Learn tab" in res.json()["detail"]
+    assert res.status_code == 404 and "Learn > Words" in res.json()["detail"]
 
 
 def test_sentences_page_served(client):
-    assert "Sentence practice" in client.get("/sentences").text
+    assert "Sentence practice" in client.get("/practice/sentences").text
     assert client.get("/static/common.js").status_code == 200
 
 

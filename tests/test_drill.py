@@ -81,8 +81,8 @@ def test_api_answer_unknown_word(client):
 
 
 def test_pages_served(client):
-    assert "Spelling drill" in client.get("/words").text
-    assert "Learn" in client.get("/").text
+    assert "Spelling drill" in client.get("/practice/words").text
+    assert "Learn new words" in client.get("/learn/words").text
 
 
 def test_api_lessons(client):

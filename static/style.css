@@ -1,4 +1,16 @@
 body { font-family: system-ui, sans-serif; max-width: 55rem; margin: 2rem auto; padding: 0 2rem; line-height: 1.5; }
+#nav { border-bottom: 1px solid #ddd; margin-bottom: 1.5rem; }
+.menu-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; padding-bottom: 0.5rem; }
+.menu-row a { padding: 0.25rem 0.75rem; border-radius: 4px; text-decoration: none; color: #0b6e99; }
+.menu-row a:hover { background: #f0f0f0; }
+.menu-row a.on { background: #dbe7f5; color: #191919; font-weight: bold; }
+.menu-row label { margin-left: auto; font-size: 0.85rem; color: #666; }
+.menu-row + .menu-row { border-top: 1px solid #eee; padding-top: 0.5rem; font-size: 0.9rem; }
+.hub { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.75rem; }
+.hub-card { display: flex; flex-direction: column; gap: 0.25rem; padding: 1rem 1.25rem; border: 1px solid #bbb;
+            border-radius: 8px; text-decoration: none; color: inherit; }
+.hub-card b { font-size: 1.25rem; color: #0b6e99; }
+.hub-card:hover { border-color: #0b6e99; background: #f5f9fd; }
 #prompt { font-size: 2rem; margin: 1.5rem 0 1rem; }
 #answer { font-size: 1.5rem; width: 100%; box-sizing: border-box; padding: 0.4rem; }
 button { font-size: 1rem; padding: 0.4rem 1rem; margin-top: 0.75rem; }

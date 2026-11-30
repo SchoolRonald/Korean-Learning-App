@@ -1,6 +1,50 @@
 // Helpers shared by the drill pages.
 const $ = (id) => document.getElementById(id);
 
+const MENU = [
+  { label: "Home", href: "/" },
+  { label: "Learn", href: "/learn", pages: [
+    { label: "Hangul basics", href: "/learn/basics", help: "Read Hangul and type it on a Korean keyboard. Start here if you are new." },
+    { label: "Words", href: "/learn/words", help: "Meet new words, 5 at a time." },
+    { label: "Grammar", href: "/learn/grammar", help: "Read one grammar point step by step, then try it." },
+  ] },
+  { label: "Practice", href: "/practice", pages: [
+    { label: "Words", href: "/practice/words", help: "Spell the words you learned, weakest first." },
+    { label: "Sentences", href: "/practice/sentences", help: "Translate short sentences made from your words and grammar." },
+  ] },
+  { label: "Progress", href: "/progress" },
+];
+
+function menuRow(items, current, section) {
+  const row = el("div", "", "menu-row");
+  for (const item of items) {
+    const link = el("a", item.label);
+    link.href = item.href;
+    if (item.href === current) link.setAttribute("aria-current", "page");
+    if (item.href === current || item.href === section) link.className = "on";
+    row.append(link);
+  }
+  return row;
+}
+
+function drawMenu() {
+  const nav = $("nav");
+  if (!nav) return;
+  const page = nav.dataset.page;
+  const section = MENU.find((m) => m.href === page || (m.pages || []).some((p) => p.href === page));
+  nav.append(menuRow(MENU, page, section && section.href));
+  if (section && section.pages) nav.append(menuRow(section.pages, page));
+}
+
+function drawHub(sectionHref) {
+  for (const page of MENU.find((m) => m.href === sectionHref).pages) {
+    const card = el("a", "", "hub-card");
+    card.href = page.href;
+    card.append(el("b", page.label), el("span", page.help, "muted"));
+    $("hub").append(card);
+  }
+}
+
 function savedLesson() {
   try { return localStorage.getItem("lesson"); } catch { return null; }
 }
@@ -232,7 +276,7 @@ function addDebugToggle(onChange) {
   box.checked = debugOn;
   const label = el("label");
   label.append(box, " Debug");
-  document.querySelector("body > p").append(" | ", label);
+  $("nav").firstElementChild.append(label);
   box.addEventListener("change", () => {
     debugOn = box.checked;
     try { localStorage.setItem("debug", debugOn ? "1" : "0"); } catch {}
@@ -266,6 +310,7 @@ async function refreshUsage() {
 }
 
 document.addEventListener("DOMContentLoaded", () => showUsageCounter(debugStored()));
+drawMenu();
 
 const pct = (x) => `${Math.round(x * 100)}%`;
 

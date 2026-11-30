@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gongbu Dashboard</title>
+<title>Gongbu Home</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<p><a href="/basics">Basics and Introduction</a> | <a href="/">Learn Words</a> | <a href="/grammar">Learn Grammar</a> | <a href="/words">Words</a> | <a href="/sentences">Sentences</a> | <b>Dashboard</b> | <a href="/stats">Stats</a></p>
-<h1>Dashboard</h1>
+<nav id="nav" data-page="/"></nav>
+<h1>Home</h1>
 
 <label>Up to lesson <select id="lesson"></select></label>
 
@@ -221,7 +221,7 @@ function ticks(max) {
 
 function showOverTime(rows) {
   if (!rows.length) {
-    $("over-time").replaceChildren(el("p", "Nothing learned yet. Start in Learn Words or Learn Grammar.", "muted"));
+    $("over-time").replaceChildren(el("p", "Nothing learned yet. Start in Learn.", "muted"));
     return;
   }
   const series = [["words", "Words", "s1"], ["grammar", "Grammar points", "s2"]];
@@ -376,7 +376,7 @@ function showMistakes(m) {
     ["Point", (p) => {
       const td = el("td");
       const a = el("a", p.title);
-      a.href = `/grammar?point=${encodeURIComponent(p.id)}`;
+      a.href = `/learn/grammar?point=${encodeURIComponent(p.id)}`;
       td.append(a);
       return td;
     }],

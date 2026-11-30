@@ -114,12 +114,12 @@ def known_words(conn, max_lesson):
 def require_learned(conn, max_lesson, topic_ids=None):
     known = known_words(conn, max_lesson)
     if len(known) < MIN_LEARNED:
-        raise NotReady(f"Learn at least {MIN_LEARNED} words up to lesson {max_lesson} first, in the Learn tab.")
+        raise NotReady(f"Learn at least {MIN_LEARNED} words up to lesson {max_lesson} first, in Learn > Words.")
     if topic_ids is not None and not any(w[0] in topic_ids for w in known):
-        raise NotReady("Learn some words from this topic first, in the Learn tab.")
+        raise NotReady("Learn some words from this topic first, in Learn > Words.")
     missing = lesson_one_grammar_missing(conn)
     if missing:
-        raise NotReady("Learn the Lesson 1 grammar first, in Learn Grammar: " + ", ".join(p["title"] for p in missing) + ".")
+        raise NotReady("Learn the Lesson 1 grammar first, in Learn > Grammar: " + ", ".join(p["title"] for p in missing) + ".")
 
 
 # grammar and practice import this module, so they are imported inside the functions that need them.

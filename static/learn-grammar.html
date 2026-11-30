@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<p><a href="/basics">Basics and Introduction</a> | <a href="/">Learn Words</a> | <b>Learn Grammar</b> | <a href="/words">Words</a> | <a href="/sentences">Sentences</a> | <a href="/dashboard">Dashboard</a> | <a href="/stats">Stats</a></p>
+<nav id="nav" data-page="/learn/grammar"></nav>
 <h1>Learn grammar</h1>
 
 <label>Up to lesson <select id="lesson"></select></label>
@@ -109,7 +109,7 @@ function pointFromUrl() {
 }
 
 async function loadNext() {
-  history.replaceState(null, "", "/grammar");
+  history.replaceState(null, "", "/learn/grammar");
   const data = await api(`/api/grammar/next?lesson=${lessonValue()}`);
   renderOutline(data.outline);
   if (!data.point) {
@@ -123,7 +123,7 @@ async function loadNext() {
 
 async function openPoint(id) {
   const data = await api(`/api/grammar/point?id=${encodeURIComponent(id)}&lesson=${lessonValue()}`);
-  history.replaceState(null, "", `/grammar?point=${encodeURIComponent(id)}`);
+  history.replaceState(null, "", `/learn/grammar?point=${encodeURIComponent(id)}`);
   renderOutline(data.outline);
   await showPoint(data.point, data.custom);
 }
@@ -775,7 +775,7 @@ function renderOutline(items) {
   const list = items.map((p) => {
     const li = el("li");
     const link = el("a", p.title);
-    link.href = `/grammar?point=${encodeURIComponent(p.id)}`;
+    link.href = `/learn/grammar?point=${encodeURIComponent(p.id)}`;
     link.addEventListener("click", (e) => {
       e.preventDefault();
       if (!busy) openPoint(p.id).catch((err) => showError(err.message));

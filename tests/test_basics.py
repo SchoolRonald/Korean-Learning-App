@@ -19,14 +19,8 @@ def client(tmp_path, monkeypatch):
 
 
 def test_basics_page_served(client):
-    assert "Basics and Introduction" in client.get("/basics").text
+    assert "Basics and Introduction" in client.get("/learn/basics").text
     assert client.get("/static/hangul.json").json() == HANGUL
-
-
-def test_every_tab_links_to_basics(client):
-    for page in ["/", "/basics", "/words", "/sentences", "/stats"]:
-        nav = client.get(page).text.split("</p>")[0]
-        assert "Basics and Introduction" in nav, page
 
 
 def test_letter_groups():

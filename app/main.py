@@ -3,8 +3,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -149,39 +149,44 @@ class GrammarQuestion(BaseModel):
     explanation_id: int | None = None
 
 
-@app.get("/")
-def learn_page():
-    return FileResponse(STATIC / "learn.html")
+PAGES = {
+    "/": "dashboard.html",
+    "/learn": "learn.html",
+    "/learn/basics": "basics.html",
+    "/learn/words": "learn-words.html",
+    "/learn/grammar": "learn-grammar.html",
+    "/practice": "practice.html",
+    "/practice/words": "practice-words.html",
+    "/practice/sentences": "practice-sentences.html",
+    "/progress": "progress.html",
+}
+
+MOVED = {
+    "/basics": "/learn/basics",
+    "/grammar": "/learn/grammar",
+    "/words": "/practice/words",
+    "/sentences": "/practice/sentences",
+    "/dashboard": "/",
+    "/stats": "/progress",
+}
 
 
-@app.get("/basics")
-def basics_page():
-    return FileResponse(STATIC / "basics.html")
+def serve_page(file):
+    return lambda: FileResponse(STATIC / file)
 
 
-@app.get("/grammar")
-def grammar_page():
-    return FileResponse(STATIC / "grammar.html")
+def redirect_to(target):
+    def redirect(request: Request):
+        query = request.url.query
+        return RedirectResponse(f"{target}?{query}" if query else target)
+    return redirect
 
 
-@app.get("/words")
-def words_page():
-    return FileResponse(STATIC / "words.html")
+for path, file in PAGES.items():
+    app.add_api_route(path, serve_page(file), include_in_schema=False)
 
-
-@app.get("/sentences")
-def sentences_page():
-    return FileResponse(STATIC / "sentences.html")
-
-
-@app.get("/dashboard")
-def dashboard_page():
-    return FileResponse(STATIC / "dashboard.html")
-
-
-@app.get("/stats")
-def stats_page():
-    return FileResponse(STATIC / "stats.html")
+for path, target in MOVED.items():
+    app.add_api_route(path, redirect_to(target), include_in_schema=False)
 
 
 @app.get("/health")
@@ -199,7 +204,7 @@ def api_next(lesson: int, exclude: int | None = None, topic: int | None = None):
     word = next_word(db(), lesson, exclude=exclude, topic_ids=scope_ids(topic))
     if word is None:
         where = "in this topic " if topic is not None else ""
-        raise HTTPException(404, f"No learned words {where}up to lesson {lesson}. Learn some first in the Learn tab.")
+        raise HTTPException(404, f"No learned words {where}up to lesson {lesson}. Learn some first in Learn > Words.")
     return {"id": word["id"], "english": word["english"], "lesson": word["lesson"]}
 
 

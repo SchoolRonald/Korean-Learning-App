@@ -74,12 +74,8 @@ def client(tmp_path, monkeypatch):
         yield c
 
 
-def test_grammar_page_served_and_linked_from_every_tab(client):
-    assert "Learn grammar" in client.get("/grammar").text
-    for page in ["/", "/basics", "/grammar", "/words", "/sentences", "/stats"]:
-        nav = client.get(page).text.split("<body>")[1].split("</p>")[0]
-        assert "Learn Words" in nav and "Learn Grammar" in nav, page
-        assert nav.index("Learn Words") < nav.index("Learn Grammar") < nav.index('>Words<'), page
+def test_grammar_page_served(client):
+    assert "Learn grammar" in client.get("/learn/grammar").text
 
 
 def test_next_point_follows_curriculum_and_lesson(client):
@@ -209,7 +205,7 @@ def test_ai_errors_become_503(client, monkeypatch):
 
 
 def test_pages_and_scripts_are_revalidated(client):
-    for path in ["/grammar", "/static/common.js", "/static/style.css"]:
+    for path in ["/learn/grammar", "/static/common.js", "/static/style.css"]:
         assert client.get(path).headers["cache-control"] == "no-cache", path
 
 
