@@ -107,7 +107,7 @@ Progress shows the words you missed in your last 5 answers about them and the wo
 
 ## Debug panel (for demos)
 
-Tick **Debug** in the menu on Practice > Words or Practice > Sentences to show every learned word with its confidence broken down (accuracy, time decay, answers since last answered right and their decay, streak, half-life), least confident first. After each answer the word just answered is bold with its before and after confidence, and other words' small decay is shown in light red. Highlighted rows are where the next pick comes from: on Words, the 5 least confident words the next word is drawn from; on Sentences, the weak words the next sentence's focus words are drawn from. The setting is remembered per browser.
+Every page has a **Debug** checkbox in its menu, unless you turn off **Allow Debug** in Settings. With it on, every page shows the AI call count for this server run. Tick it on Practice > Words or Practice > Sentences to also show every learned word with its confidence broken down (accuracy, time decay, answers since last answered right and their decay, streak, half-life), least confident first. After each answer the word just answered is bold with its before and after confidence, and other words' small decay is shown in light red. Highlighted rows are where the next pick comes from: on Words, the 5 least confident words the next word is drawn from; on Sentences, the weak words the next sentence's focus words are drawn from. The setting is remembered per browser.
 
 ## Sentence mode (AI)
 

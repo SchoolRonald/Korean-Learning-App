@@ -111,7 +111,7 @@ The Words drill picks the next word at random from the 5 least confident learned
 
 ### AI call counter
 
-With Debug on, every page shows a small, muted counter in the bottom-left corner: "AI calls: N / 500 · Jev: M". N is the number of AI calls in this server run. It updates after each action that can make an AI call. M is the number of Jev calls. API: `GET /api/usage` returns `{calls, cap, jev_calls}`.
+When Debug is allowed (see Settings), every page has the **Debug** checkbox in its menu. With Debug on, every page shows a small, muted counter in the bottom-left corner: "AI calls: N / 500 · Jev: M". N is the number of AI calls in this server run. It updates after each action that can make an AI call. M is the number of Jev calls. API: `GET /api/usage` returns `{calls, cap, jev_calls}`.
 
 ### Page updates
 
@@ -714,7 +714,7 @@ Show progress for words and grammar, and explain how confidence works.
 
 0. **Dark mode**. Until the learner changes it, it follows the computer's theme. `static/theme.js` applies it before the page draws. Colors are variables in `static/style.css`.
 1. **Show romanization** (off by default). It shows Revised Romanization under Korean text.
-2. **Allow Debug** (on by default). When off, no page shows the Debug checkbox, the Debug panels or the AI call counter, even when Debug was on before. When allowed again, Debug starts unchecked.
+2. **Allow Debug** (on by default). When on, every page has the Debug checkbox, and the change shows at once. When off, no page shows the Debug checkbox, the Debug panels or the AI call counter, even when Debug was on before. When allowed again, Debug starts unchecked.
 3. **How you like things explained**: the learner notes (see Learn Grammar: Learner profile). The learner adds and removes them here. Each note says whether the learner or the app wrote it.
 
 The switches are saved per browser. The notes are saved in the database.
@@ -731,7 +731,7 @@ The switches are saved per browser. The notes are saved in the database.
 ### Acceptance criteria
 
 - `pytest` checks the romanization of a fixed word list (it needs Node, and is skipped without it).
-- With Debug not allowed, no page shows the Debug checkbox.
+- With Debug allowed, every page shows the Debug checkbox. With Debug not allowed, no page shows it.
 - With romanization on, the spelling drill shows none before an answer.
 
 ## Out of scope (whole app)

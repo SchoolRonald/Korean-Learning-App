@@ -245,10 +245,10 @@ function initGrammarDebug() {
   const panel = el("div");
   panel.id = "debug";
   document.body.append(panel);
-  addDebugToggle((on) => {
+  debugToggled = (on) => {
     panel.hidden = !on;
     refreshGrammarDebug();
-  });
+  };
   panel.hidden = !debugOn;
 }
 

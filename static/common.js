@@ -41,6 +41,7 @@ function saveSetting(name, on) {
     // A Debug checkbox that comes back later starts unchecked.
     if (name === "debugToggle" && !on) localStorage.removeItem("debug");
   } catch {}
+  if (name === "debugToggle") drawDebugToggle();
 }
 
 function romanLine(korean, tag = "div") {
@@ -420,6 +421,7 @@ function tokenMeaning(t) {
 // confidence broken down, how it changed since the last refresh, and where the next pick
 // comes from. Toggled with the "Debug" checkbox in the nav bar; remembered per browser.
 let debugOn = false;
+let debugToggled = () => {};
 let debugMode = "words";
 let debugExclude = null;
 let lastSeen = null;  // word id -> {confidence, attempts} at the previous refresh
@@ -430,29 +432,31 @@ function initDebug(mode) {
   const panel = el("div");
   panel.id = "debug";
   document.body.append(panel);
-  addDebugToggle((on) => {
+  debugToggled = (on) => {
     panel.hidden = !on;
     refreshDebug();
-  });
+  };
   panel.hidden = !debugOn;
 }
 
-// The "Debug" checkbox in the nav bar. onChange(on) runs after each toggle.
-function addDebugToggle(onChange) {
+function drawDebugToggle() {
   debugOn = debugStored();
+  const row = $("nav")?.firstElementChild;
+  if (!row) return;
+  row.querySelector(".debug-toggle")?.remove();
+  if (usageBox) showUsageCounter(debugOn);
   if (!setting("debugToggle")) return;
   const box = el("input");
   box.type = "checkbox";
   box.checked = debugOn;
-  const label = el("label");
+  const label = el("label", "", "debug-toggle");
   label.append(box, " Debug");
-  const row = $("nav").firstElementChild;
   row.insertBefore(label, row.querySelector(".menu-right"));
   box.addEventListener("change", () => {
     debugOn = box.checked;
     try { localStorage.setItem("debug", debugOn ? "1" : "0"); } catch {}
     showUsageCounter(debugOn);
-    onChange(debugOn);
+    debugToggled(debugOn);
   });
 }
 
@@ -482,6 +486,7 @@ async function refreshUsage() {
 
 document.addEventListener("DOMContentLoaded", () => showUsageCounter(debugStored()));
 drawMenu();
+drawDebugToggle();
 drawDailyBar();
 
 const pct = (x) => `${Math.round(x * 100)}%`;
