@@ -8,7 +8,7 @@ from app.checker import korean_problems
 from app.drill import now_iso
 from app.learn import course_position
 from app.llm import TEACHING_MODEL, LLMError, call_json
-from app.memory import ANSWERS_PER_DAY, confidence_parts
+from app.memory import ANSWERS_PER_DAY, confidence_parts, recent_counts
 from app.sentences import compact, parse_verdict
 
 AI_TYPES = ["fill", "compare", "spot", "translate", "transform"]
@@ -515,10 +515,11 @@ def point_stats(conn, now=None, learned_only=True):
     now = now or datetime.now(timezone.utc)
     rows = conn.execute("SELECT id, point_id, correct, ts FROM grammar_attempts ORDER BY id").fetchall()
     total = len(rows)
+    unseen = {"attempts": 0, "fails": 0, "streak": 0, "last_correct": None, "last_index": None, "last_seen": None}
     per = {}
     for index, (attempt_id, point_id, correct, ts) in enumerate(rows):
-        s = per.setdefault(point_id, {"attempts": 0, "fails": 0, "streak": 0, "last_correct": None, "last_index": None,
-                                      "last_seen": None})
+        s = per.setdefault(point_id, {**unseen, "results": []})
+        s["results"].append(bool(correct))
         s["attempts"] += 1
         s["last_seen"] = ts
         if correct:
@@ -532,13 +533,15 @@ def point_stats(conn, now=None, learned_only=True):
     for p in grammar.points():
         if learned_only and p["id"] not in learned:
             continue
-        s = per.get(p["id"], {"attempts": 0, "fails": 0, "streak": 0, "last_correct": None, "last_index": None,
-                              "last_seen": None})
+        s = per.get(p["id"], {**unseen, "results": []})
         gap = total - s["last_index"] - 1 if s["last_index"] is not None else 0
-        parts = confidence_parts(s["attempts"], s["fails"], s["streak"], s["last_correct"], now, gap)
+        recent = recent_counts(s["results"])
+        parts = confidence_parts(recent["recent_attempts"], recent["recent_fails"], s["streak"], s["last_correct"],
+                                 now, gap)
         result.append({"id": p["id"], "title": p["title"], "lesson": p["lesson"], "learned": p["id"] in learned,
                        "attempts": s["attempts"], "fails": s["fails"], "streak": s["streak"],
-                       "last_correct": s["last_correct"], "last_seen": s["last_seen"], "gap": gap, **parts})
+                       "last_correct": s["last_correct"], "last_seen": s["last_seen"], "gap": gap,
+                       **recent, **parts})
     return result
 
 

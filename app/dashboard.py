@@ -2,7 +2,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 from app import grammar, practice
-from app.memory import word_stats
+from app.memory import trouble, word_stats
 
 STRONG = 0.8  # confidence at or above this is "strong"; below practice.WEAK is "weak"
 DEFAULT_GOAL = 20
@@ -10,6 +10,7 @@ MAX_GOAL = 500
 CALENDAR_DAYS = 26 * 7
 MISSED_WORDS = 10
 MISSED_POINTS = 5
+MISS_FIELDS = ("latest_fails", "latest_attempts", "confidence")
 
 
 def local_date(ts, tz_minutes):
@@ -118,19 +119,6 @@ def next_steps(words, points, goal):
     return steps
 
 
-def missed_points(conn, points):
-    """Grammar points in scope with the most incorrect or almost answers."""
-    in_scope = {p["id"]: p for p in points}
-    rows = conn.execute(
-        """SELECT point_id, sum(verdict = 'incorrect'), sum(verdict = 'almost'), count(*)
-           FROM grammar_attempts GROUP BY point_id"""
-    ).fetchall()
-    missed = [{"id": pid, "title": in_scope[pid]["title"], "lesson": in_scope[pid]["lesson"],
-               "incorrect": wrong, "almost": almost, "attempts": total}
-              for pid, wrong, almost, total in rows if pid in in_scope and wrong + almost]
-    return sorted(missed, key=lambda p: (-(p["incorrect"] + p["almost"]), -p["incorrect"], p["lesson"]))[:MISSED_POINTS]
-
-
 def dashboard(conn, tz_minutes=0, now=None):
     now = now or datetime.now(timezone.utc)
     today = local_date(now, tz_minutes)
@@ -154,7 +142,6 @@ def dashboard(conn, tz_minutes=0, now=None):
     activity = [{"date": (start + timedelta(days=i)).isoformat(),
                  "answers": answers[start + timedelta(days=i)], "learned": learned[start + timedelta(days=i)]}
                 for i in range(CALENDAR_DAYS)]
-    missed_words = sorted((w for w in words if w["fails"]), key=lambda w: (-w["fails"], -w["fail_rate"], w["id"]))
 
     return {
         "today": today.isoformat(),
@@ -173,8 +160,9 @@ def dashboard(conn, tz_minutes=0, now=None):
         "goal": goal,
         "next": next_steps(words, points, goal),
         "mistakes": {
-            "words": [{k: w[k] for k in ("id", "hangul", "english", "lesson", "fails", "attempts", "fail_rate", "confidence")}
-                      for w in missed_words[:MISSED_WORDS]],
-            "grammar": missed_points(conn, points),
+            "words": [{k: w[k] for k in ("id", "hangul", "english", "lesson", *MISS_FIELDS)}
+                      for w in trouble(learned_words)[:MISSED_WORDS]],
+            "grammar": [{k: p[k] for k in ("id", "title", "lesson", *MISS_FIELDS)}
+                        for p in trouble(learned_points)[:MISSED_POINTS]],
         },
     }

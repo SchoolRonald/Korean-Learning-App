@@ -233,21 +233,8 @@ def present(sentence, learned, source):
 
 
 def focus_pool(conn, topic_ids=None):
-    """The learned words (in the topic, if any) with the highest fail rate, topped up from the scheduler's ranking."""
-    weak = conn.execute(
-        """SELECT w.id, w.hangul, w.english FROM words w JOIN stats s ON s.word_id = w.id
-           JOIN learned l ON l.word_id = w.id
-           WHERE s.fails > 0
-           ORDER BY 1.0 * s.fails / s.attempts DESC, s.last_seen"""
-    ).fetchall()
-    pool = [(r[0], r[1], r[2]) for r in weak if topic_ids is None or r[0] in topic_ids][:FOCUS_POOL]
-    taken = {p[0] for p in pool}
-    for _, w in ranked_words(conn, topic_ids=topic_ids):
-        if len(pool) >= FOCUS_POOL:
-            break
-        if w["id"] not in taken:
-            pool.append((w["id"], w["hangul"], w["english"]))
-    return pool
+    """The least confident learned words (in the topic, if any)."""
+    return [(w["id"], w["hangul"], w["english"]) for _, w in ranked_words(conn, topic_ids=topic_ids)[:FOCUS_POOL]]
 
 
 def focus_words(conn, rng=random, topic_ids=None):

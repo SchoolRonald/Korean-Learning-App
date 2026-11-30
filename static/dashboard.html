@@ -33,9 +33,10 @@
   <div id="lessons"></div>
 
   <h2>Common mistakes</h2>
-  <h3>Most-missed words</h3>
+  <p class="muted">Only misses in the last 5 answers show here. Five right answers in a row clear an item.</p>
+  <h3>Words</h3>
   <div id="missed-words"></div>
-  <h3>Grammar points with the most wrong answers</h3>
+  <h3>Grammar points</h3>
   <div id="missed-grammar"></div>
 </div>
 
@@ -363,14 +364,16 @@ function simpleTable(rows, columns, empty) {
   return t;
 }
 
+const recentMisses = (item) => `${item.latest_fails} of the last ${item.latest_attempts}`;
+
 function showMistakes(m) {
   $("missed-words").replaceChildren(simpleTable(m.words, [
     ["Korean", (w) => koreanCell(w.hangul)],
     ["English", (w) => w.english],
     ["Lesson", (w) => w.lesson, "num"],
-    ["Missed", (w) => `${num(w.fails)} of ${num(w.attempts)}`, "num"],
-    ["Fail rate", (w) => pct(w.fail_rate), "num"],
-  ], "No missed words yet."));
+    ["Recent misses", recentMisses, "num"],
+    ["Confidence", (w) => pct(w.confidence), "num"],
+  ], "No recent misses."));
   $("missed-grammar").replaceChildren(simpleTable(m.grammar, [
     ["Point", (p) => {
       const td = el("td");
@@ -380,10 +383,9 @@ function showMistakes(m) {
       return td;
     }],
     ["Lesson", (p) => p.lesson, "num"],
-    ["Wrong", (p) => num(p.incorrect), "num"],
-    ["Almost", (p) => num(p.almost), "num"],
-    ["Answers", (p) => num(p.attempts), "num"],
-  ], "No wrong grammar answers yet."));
+    ["Recent misses", recentMisses, "num"],
+    ["Confidence", (p) => pct(p.confidence), "num"],
+  ], "No recent grammar misses."));
 }
 
 async function load() {

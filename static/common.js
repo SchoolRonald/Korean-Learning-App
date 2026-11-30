@@ -421,7 +421,8 @@ async function refreshDebug(exclude) {
     : `Highlighted: the next generated sentence's ${d.focus_count} focus words are picked at random from these (your weakest words). Each learned word in a graded sentence gets its own right or wrong.`;
   $("debug").replaceChildren(
     el("h2", "Debug"),
-    el("p", "confidence = accuracy × time decay × answer decay. Accuracy = (correct + 1) / (attempts + 2). " +
+    el("p", "confidence = accuracy × time decay × answer decay. Accuracy = (correct + 1) / (attempts + 2) " +
+      "over the last 10 answers. " +
       "Both decays count from your last correct answer and halve once per half-life: " +
       `1 day or ${d.answers_per_day} answers after a miss, doubling with each correct answer in a row. ` +
       "So a wrong answer can only lower confidence, and a word never answered right is 0%. Pick credit from " +

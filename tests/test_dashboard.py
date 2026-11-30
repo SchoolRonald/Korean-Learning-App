@@ -184,6 +184,10 @@ def test_next_steps_leave_out_what_does_not_apply(conn):
 
 
 def test_mistakes(conn):
+    for word in ("집", "책", "물"):
+        learn(conn, word)
+    for point in ("topic", "past"):
+        learn_point(conn, point)
     answer(conn, "집", False)
     answer(conn, "집", False)
     answer(conn, "책", False)
@@ -197,9 +201,9 @@ def test_mistakes(conn):
     grammar_answer(conn, "past", "incorrect")
     grammar_answer(conn, "past", "correct")
     m = dashboard.dashboard(conn, now=NOW)["mistakes"]
-    assert [(w["hangul"], w["fails"], w["attempts"]) for w in m["words"]] == [("집", 2, 2), ("책", 1, 3)]
-    assert [(p["id"], p["incorrect"], p["almost"], p["attempts"]) for p in m["grammar"]] == [
-        ("topic", 1, 2, 3), ("past", 2, 0, 3)]
+    assert [(w["hangul"], w["latest_fails"], w["latest_attempts"]) for w in m["words"]] == [("집", 2, 2), ("책", 1, 3)]
+    assert [(p["id"], p["latest_fails"], p["latest_attempts"]) for p in m["grammar"]] == [
+        ("topic", 3, 3), ("past", 2, 3)]
 
 
 def test_home_page_is_the_dashboard(client):

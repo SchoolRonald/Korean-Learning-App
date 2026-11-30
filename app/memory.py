@@ -13,8 +13,26 @@ MAX_HALF_LIFE = 64  # cap on the streak multiplier: 64 days, 640 answers
 ANSWERS_PER_DAY = 10  # half-life in answers per day of half-life: a miss means 1 day or 10 answers
 
 
+RECENT_ANSWERS = 10  # accuracy looks only this far back, so old mistakes stop counting
+TROUBLE_ANSWERS = 5  # a miss this recent puts an item on the weak lists
+
+
+def recent_counts(results):
+    """results: right or wrong (True or False) for one item, oldest first."""
+    recent, latest = results[-RECENT_ANSWERS:], results[-TROUBLE_ANSWERS:]
+    return {"recent_attempts": len(recent), "recent_fails": recent.count(False),
+            "latest_attempts": len(latest), "latest_fails": latest.count(False)}
+
+
+def trouble(items):
+    """The items with a recent miss, most recent misses first, then least confident."""
+    return sorted((i for i in items if i["latest_fails"]),
+                  key=lambda i: (-i["latest_fails"], i["confidence"], i["lesson"]))
+
+
 def confidence_parts(attempts, fails, streak, last_correct, now, gap=0):
-    """The pieces of confidence: accuracy x time decay x answer decay.
+    """The pieces of confidence: accuracy x time decay x answer decay. attempts and fails cover the
+    last RECENT_ANSWERS answers only.
 
     Smoothed accuracy: one lucky answer is not certainty (1/1 -> 0.67, 10/10 -> 0.92).
     Both decays count from the last *correct* answer, since only a correct answer shows the word
@@ -122,11 +140,20 @@ def with_picks(typed, credit):
     return typed + max(PICK_CEILING - typed, 0) * credit
 
 
+def results_by_word(conn):
+    """Right or wrong for every typed answer about each word, oldest first."""
+    results = {}
+    for word_id, correct, _, _ in sorted(word_events(conn), key=lambda e: (e[2], e[3])):
+        results.setdefault(word_id, []).append(bool(correct))
+    return results
+
+
 def word_stats(conn, now=None):
     now = now or datetime.now(timezone.utc)
     streak_by_id = streaks(conn)
     correct_by_id = since_correct(conn)
     picks_by_id = pick_runs(conn, correct_by_id)
+    results = results_by_word(conn)
     rows = conn.execute(
         """SELECT w.id, w.hangul, w.english, w.lesson,
                   coalesce(s.attempts, 0), coalesce(s.fails, 0), s.last_seen, l.word_id IS NOT NULL
@@ -137,7 +164,8 @@ def word_stats(conn, now=None):
     for word_id, hangul, english, lesson, attempts, fails, last_seen, learned in rows:
         streak = streak_by_id.get(word_id, 0)
         last_correct, gap = correct_by_id.get(word_id, (None, 0))
-        parts = confidence_parts(attempts, fails, streak, last_correct, now, gap)
+        recent = recent_counts(results.get(word_id, []))
+        parts = confidence_parts(recent["recent_attempts"], recent["recent_fails"], streak, last_correct, now, gap)
         run = picks_by_id.get(word_id)
         credit = pick_credit(run, now)
         parts["confidence"] = with_picks(parts["confidence"], credit)
@@ -150,6 +178,7 @@ def word_stats(conn, now=None):
             "streak": streak,
             "last_correct": last_correct,
             "gap": gap,
+            **recent,
             **parts,
             "picks": run["picks"] if run else 0,
             "pick_credit": credit,

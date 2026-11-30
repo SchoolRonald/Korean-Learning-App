@@ -14,7 +14,8 @@
 <p id="summary"></p>
 
 <h2>Weakest words</h2>
-<p class="muted">Highest fail rate in the spelling drill and in Sentences.</p>
+<p class="muted">Missed in the last 5 answers, in the spelling drill or in Sentences. Five right answers in a
+row clear a word.</p>
 <div id="weakest"></div>
 
 <h2>Not seen in a while</h2>
@@ -36,8 +37,8 @@
 
 <h2>About confidence</h2>
 <p class="muted">Confidence estimates how likely you are to spell the word correctly right now.
-It is accuracy times two kinds of decay. Accuracy is (correct + 1) / (attempts + 2), so a single lucky answer
-does not count as certain. Both decays count from your last correct answer: time decay halves every few days
+It is accuracy times two kinds of decay. Accuracy is (correct + 1) / (attempts + 2) over your last 10 answers,
+so a single lucky answer does not count as certain, and old mistakes stop counting. Both decays count from your last correct answer: time decay halves every few days
 since then, and answer decay every few drill answers since then. Both half-lives double with each correct answer
 in a row (1 day or 10 answers after a miss, then 2 days or 20 answers, and so on, up to 64 days or 640 answers).
 So a wrong answer can only lower confidence. Words never answered correctly are 0%.
@@ -112,9 +113,9 @@ async function loadStats() {
       `Learned ${s.learned} of ${s.total} words, practiced ${s.practiced}. Average confidence of learned words ${pct(s.avg_confidence)}.`;
     $("weakest").replaceChildren(table(s.weakest, [
       WORD, ENGLISH,
-      ["Fail rate", (w) => `${pct(w.fail_rate)} (${w.fails}/${w.attempts})`, true],
+      ["Recent misses", (w) => `${w.latest_fails} of the last ${w.latest_attempts}`, true],
       CONFIDENCE,
-    ], "No missed words yet."));
+    ], "No recent misses."));
     $("stale").replaceChildren(table(s.stale, [
       WORD, ENGLISH,
       ["Last seen", (w) => ago(w.days_since), true],

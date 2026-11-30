@@ -187,3 +187,17 @@ def test_wrong_never_raises_and_right_never_lowers_confidence(conn, seed):
                 assert after >= before - 1e-9, f"right answer lowered {target}: {before:.3f} -> {after:.3f}"
             else:
                 assert after <= before + 1e-9, f"wrong answer raised {target}: {before:.3f} -> {after:.3f}"
+
+
+def test_five_right_answers_clear_a_word_from_the_weak_list(conn):
+    answer(conn, "물", [False] + [True] * 4)
+    assert [w["hangul"] for w in summary(conn, NOW)["weakest"]] == ["물"]
+    answer(conn, "물", [True])
+    assert summary(conn, NOW)["weakest"] == []
+
+
+def test_accuracy_forgets_mistakes_older_than_ten_answers(conn):
+    answer(conn, "물", [False] * 5 + [True] * 10)
+    word = next(w for w in word_stats(conn, NOW) if w["hangul"] == "물")
+    assert (word["attempts"], word["fails"]) == (15, 5)
+    assert word["accuracy"] == pytest.approx(11 / 12)

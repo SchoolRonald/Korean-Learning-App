@@ -299,12 +299,13 @@ def test_usage_is_counted(conn, fake):
     assert llm.usage == {"calls": 1, "input_tokens": 100, "output_tokens": 20}
 
 
-def test_focus_pool_prefers_highest_fail_rate(conn):
+def test_focus_pool_is_least_confident_first(conn):
     record_word_attempt(conn, word_id(conn, "책"), "x", False)
     record_word_attempt(conn, word_id(conn, "물"), "x", False)
-    record_word_attempt(conn, word_id(conn, "물"), "물", True)
+    for _ in range(8):
+        record_word_attempt(conn, word_id(conn, "물"), "물", True)
     pool = [p[1] for p in focus_pool(conn)]
-    assert pool[:2] == ["책", "물"] and len(pool) == 4
+    assert pool[-1] == "물" and len(pool) == 4
 
 
 def test_focus_words_sampled_from_pool(conn, monkeypatch):
