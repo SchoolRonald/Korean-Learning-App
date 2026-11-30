@@ -249,3 +249,23 @@ History:
 - A new chart should reuse the Dashboard's colors and its tooltip, not add a library.
 - Anything new that counts "per day" should take `tz` and use `dashboard.local_date`, so the days agree with the Dashboard.
 - Daylight saving time uses today's offset for past days too, so an answer near midnight on the day the clocks change can land on the next day. This is accepted for a prototype.
+
+## D-013: Learn pages teach, Practice pages test, and all pages share one menu
+
+- **Date:** 2026-11-29
+- **Status:** Accepted
+
+**Context:** Seven tabs sat side by side, and learning and practice were mixed. The Learn Grammar page held lessons, a review mode, surprise review items between lessons, three text boxes and the point list. It was confusing.
+
+**Decision:**
+
+1. The menu has four sections: Home, Learn, Practice and Progress.
+2. A Learn page teaches new material. A Practice page tests learned material. A lesson can end with a short practice of its own point, but it never shows review of other points.
+3. A grammar lesson shows one step at a time.
+4. The menu is one list (`MENU` in `static/common.js`). Each page has an empty `<nav id="nav" data-page="...">`, and the server lists the page files in `PAGES` in `app/main.py`.
+5. Old URLs redirect (`MOVED` in `app/main.py`).
+
+**Consequences:**
+
+- A new page goes under Learn or Practice by what it does. Add it to `MENU` and to `PAGES`. A test checks that the menu links only to real pages.
+- Code that two pages share goes in its own script: `grammar-lesson.js` draws lessons and answers, and `grammar-item.js` runs practice items. These scripts share one global scope with the page script (see D-001).

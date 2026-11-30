@@ -64,42 +64,35 @@ Lessons already built are skipped. Add `--refresh` to look up sources and rewrit
 .venv/bin/uvicorn app.main:app --reload
 ```
 
-Tabs:
+The menu has four sections. **Learn** pages teach new material, and **Practice** pages test what you learned.
 
-- **Basics and Introduction** (/basics, for complete beginners): how to turn on Korean typing in Windows and Mac, the alphabet (40 letters with sound, name and an example word), a drawn Korean keyboard that lights up the keys for a clicked letter or as you type, and a 10-question letter quiz. Quiz results are not saved. See [SPEC.md](SPEC.md).
-- **Learn** (http://localhost:8000, start here): introduces new words 5 at a time. Each word: type it over 3 times, type its English meaning, then fill in a missing syllable. Finished words become available in the other tabs. The English check is lenient (case, "to"/"to be", a/the, bracketed notes, and small typos are ignored). If you already know a word, **I already know this word** skips its steps and makes it available right away.
-- **Words** (/words): spelling drill on learned words. Pick the highest lesson you have studied, type the Korean for the English prompt, and press Enter (Enter again or Next for the next word).
-Spacing does not count against you, and entries with notes accept each listed form: `아기 / 애기` accepts either, `1월 (일월)` accepts `1월` or `일월`, and `평생 (동안)` accepts `평생` or `평생 동안`.
+- **Home** (http://localhost:8000): summary tiles, today's goal (answers per day, change it on the page), links for what to do next, your study streak and a 26-week activity calendar, words and grammar learned over time, how many learned items are strong, fading or weak, progress per lesson, and your most-missed words and grammar points. Days follow your computer's time zone.
+- **Learn > Hangul basics** (for complete beginners): how to turn on Korean typing in Windows and Mac, the alphabet (40 letters with sound, name and an example word), a drawn Korean keyboard that lights up the keys for a clicked letter or as you type, and a 10-question letter quiz. Quiz results are not saved.
+- **Learn > Words**: introduces new words 5 at a time. Each word: type it over 3 times, type its English meaning, then fill in a missing syllable. Finished words become available in Practice. The English check is lenient (case, "to"/"to be", a/the, bracketed notes, and small typos are ignored). If you already know a word, **I already know this word** skips its steps.
+- **Learn > Grammar**: pick a point from the list, which is grouped by lesson. The lesson shows one step at a time, and **Help me with this** answers a question or rewrites the lesson your way. Four practice items finish the point.
+- **Learn > Ask AI**: ask your own questions about Korean, with follow-ups. Chats are saved. Needs an Anthropic API key.
+- **Practice > Words**: spelling drill on learned words. Pick the highest lesson you have studied, type the Korean for the English prompt, and press Enter (Enter again or Next for the next word). Spacing does not count against you, and entries with notes accept each listed form: `아기 / 애기` accepts either, `1월 (일월)` accepts `1월` or `일월`, and `평생 (동안)` accepts `평생` or `평생 동안`.
+- **Practice > Sentences**: see Sentence mode below.
+- **Practice > Grammar review**: questions on the grammar points you learned, weakest first.
+- **Progress**: your weakest words and grammar points, confidence for everything you learned, and the notes on how you like things explained.
+
+See [SPEC.md](SPEC.md) for the details.
 
 ## Topics
 
-Every tab has an optional **Topic** box next to the lesson selector. Type a topic in your own words ("food", "days of the week", "getting around town") and press Apply: the AI picks the matching words at or below your selected lesson, so a beginner never gets advanced words. All tabs then use only that topic's words (Sentences use them as focus words and still allow your other learned words for grammar). Each topic and lesson is resolved once (one AI call, a few seconds) and saved; using it again is free. The word picks are not validated. Clear the topic to go back to all words.
+Learn > Words, Practice > Words, Practice > Sentences and Progress have an optional **Topic** box next to the lesson selector. Type a topic in your own words ("food", "days of the week", "getting around town") and press Apply: the AI picks the matching words at or below your selected lesson, so a beginner never gets advanced words. Those pages then use only that topic's words (Sentences use them as focus words and still allow your other learned words for grammar). Each topic and lesson is resolved once (one AI call, a few seconds) and saved; using it again is free. The word picks are not validated. Clear the topic to go back to all words.
 
-## Dashboard
+## Confidence
 
-http://localhost:8000/dashboard is the at-a-glance view:
-- summary tiles
-- today's goal (answers per day; change it on the page)
-- links for what to do next
-- your study streak and a 26-week activity calendar
-- words and grammar learned over time
-- how many learned items are strong, fading or weak
-- progress per lesson
-- your most-missed words and grammar points
-
-Days follow your computer's time zone. See [SPEC.md](SPEC.md).
-
-## Stats
-
-http://localhost:8000/stats shows your weakest words (highest fail rate), the words you haven't seen in the longest time, and every word sorted by **confidence**: an estimate of how likely you are to spell it right now. Confidence = accuracy x time decay x answer decay. Accuracy is (correct + 1) / (attempts + 2). Both decays count from your last correct answer: time decay halves every *half-life* days since then, and answer decay every *half-life* x 10 drill answers since then, so forgetting also shows within one session. A wrong answer can only lower confidence, and a word never answered correctly is 0%. The half-life starts at 1 (1 day, 10 answers) after a miss and doubles with each correct answer in a row, up to 64. Only spelling-drill answers count. The spelling drill uses the same score: it picks randomly from the 5 least confident words (never-practiced words first).
+Progress shows your weakest words (highest fail rate), the words you haven't seen in the longest time, and every word sorted by **confidence**: an estimate of how likely you are to spell it right now. Confidence = accuracy x time decay x answer decay. Accuracy is (correct + 1) / (attempts + 2). Both decays count from your last correct answer: time decay halves every *half-life* days since then, and answer decay every *half-life* x 10 drill answers since then, so forgetting also shows within one session. A wrong answer can only lower confidence, and a word never answered correctly is 0%. The half-life starts at 1 (1 day, 10 answers) after a miss and doubles with each correct answer in a row, up to 64. Spelling-drill answers and Sentence answers count. The spelling drill uses the same score: it picks randomly from the 5 least confident words (never-practiced words first).
 
 ## Debug panel (for demos)
 
-Tick **Debug** in the nav bar on the Words or Sentences page to show every learned word in scope with its confidence broken down (accuracy, time decay, answers since last answered right and their decay, streak, half-life), least confident first. After each answer the word just answered is bold with its before and after confidence, and other words' small decay is shown in light red. Highlighted rows are where the next pick comes from: on Words, the 5 least confident words the next word is drawn from; on Sentences, the weak words the next sentence's focus words are drawn from. The setting is remembered per browser.
+Tick **Debug** in the menu on Practice > Words or Practice > Sentences to show every learned word in scope with its confidence broken down (accuracy, time decay, answers since last answered right and their decay, streak, half-life), least confident first. After each answer the word just answered is bold with its before and after confidence, and other words' small decay is shown in light red. Highlighted rows are where the next pick comes from: on Words, the 5 least confident words the next word is drawn from; on Sentences, the weak words the next sentence's focus words are drawn from. The setting is remembered per browser.
 
 ## Sentence mode (AI)
 
-http://localhost:8000/sentences shows a short English sentence built from your learned words at or below your lesson (favoring your weakest words). Type the Korean translation. It needs at least 5 learned words. A sentence may use up to 2 words you have not learned: those are underlined in the English (hover or click to see the Korean), and after you answer, every word in the Korean reference shows its meaning on hover or click.
+http://localhost:8000/practice/sentences shows a short English sentence built from your learned words at or below your lesson (favoring your weakest words). Type the Korean translation. It needs at least 5 learned words. A sentence may use up to 2 words you have not learned: those are underlined in the English (hover or click to see the Korean), and after you answer, every word in the Korean reference shows its meaning on hover or click.
 
 - Needs an Anthropic API key. Copy `.env.example` to `.env` (gitignored) and set `ANTHROPIC_API_KEY`, then restart the server. A real environment variable overrides `.env`. Uses `claude-haiku-5-5`.
 - An answer that exactly matches the reference translation (ignoring spaces and punctuation) is marked correct without an AI call. Anything else is graded by the AI, and that grading is **not validated**. Compare with the reference yourself.

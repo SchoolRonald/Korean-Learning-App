@@ -7,19 +7,29 @@ Gongbu teaches Korean vocabulary and grammar, following the lesson order of howt
 1. It scores how well each word and grammar point is remembered (its **confidence**) and drills the weakest first.
 2. It explains grammar in the way that works for the learner, and it learns that way from what the learner asks for.
 
-The site has seven tabs, in this order in every page's menu:
+The menu on every page has four sections: **Home**, **Learn**, **Practice** and **Progress**. Learn pages teach. Practice pages test. Learn and Practice show a second menu row with their own pages (see DECISIONS.md D-013).
 
-| Tab | URL | Purpose |
-|---|---|---|
-| Basics and Introduction | `/basics` | Read and type Hangul: alphabet, keyboard, letter quiz |
-| Learn Words | `/` | Introduce new words, 5 at a time |
-| Learn Grammar | `/grammar` | Learn and review grammar points with adaptive explanations and practice |
-| Words | `/words` | Spelling drill on learned words |
-| Sentences | `/sentences` | Translate AI-generated sentences built from learned words and grammar |
-| Dashboard | `/dashboard` | At-a-glance progress, study habit, daily goal, what to do next, common mistakes |
-| Stats | `/stats` | Detailed lists: progress and confidence for learned words and grammar |
+| Section | Page | URL | Purpose |
+|---|---|---|---|
+| Home | Home | `/` | At-a-glance progress, study habit, daily goal, what to do next, common mistakes |
+| Learn | Learn | `/learn` | Choose what to learn |
+| | Hangul basics | `/learn/basics` | Read and type Hangul: alphabet, keyboard, letter quiz |
+| | Words | `/learn/words` | Introduce new words, 5 at a time |
+| | Grammar | `/learn/grammar` | Pick a grammar point, read its lesson step by step, then try it |
+| | Ask AI | `/learn/ask` | Ask your own questions about Korean |
+| Practice | Practice | `/practice` | Choose what to practice |
+| | Words | `/practice/words` | Spelling drill on learned words |
+| | Sentences | `/practice/sentences` | Translate AI-generated sentences built from learned words and grammar |
+| | Grammar review | `/practice/grammar` | Questions on learned grammar points, weakest first |
+| Progress | Progress | `/progress` | Detailed lists of learned words and grammar, and the explanation notes |
 
-Stack: Python, FastAPI, SQLite (no ORM), one static HTML/JS page per tab (no build step), the Anthropic API (Haiku and Sonnet, see Shared parts: AI usage), TypeSafe Jev for fast grading of free answers, and the NIKL Basic Korean Dictionary API (krdict) as the grammar source.
+The Learn and Practice pages show one card for each of their pages, with a title and one sentence of help. The menu comes from one list in `static/common.js`.
+
+The old URLs redirect to the new ones and keep the query: `/basics`, `/grammar`, `/words`, `/sentences`, `/dashboard` (to `/`) and `/stats`.
+
+In this spec, "Learn Words" and "Learn Grammar" mean Learn > Words and Learn > Grammar. "Words" and "Sentences" mean the Practice pages.
+
+Stack: Python, FastAPI, SQLite (no ORM), one static HTML/JS file per page (no build step), the Anthropic API (Haiku and Sonnet, see Shared parts: AI usage), TypeSafe Jev for fast grading of free answers, and the NIKL Basic Korean Dictionary API (krdict) as the grammar source.
 
 Project-wide decisions, and the reasons for them, are in [DECISIONS.md](DECISIONS.md).
 
@@ -29,19 +39,19 @@ Project-wide decisions, and the reasons for them, are in [DECISIONS.md](DECISION
 
 - Word lists are purchased CSVs from howtostudykorean.com, copyrighted, so they live in `data/` (gitignored) and each user downloads their own.
 - `python -m app.loader <csv>` loads a list into the `words` table (`hangul`, `english`, `lesson`). The "Simple List" files have no header row: Korean, English, and a lesson tag like `Unit1_Lesson25`. The lesson is the last number in the tag, since lessons are numbered across units. Columns can be given by number (no header) or by name (header row). Reloading a file inserts nothing new.
-- Some Korean cells hold notes. Every tab accepts each listed form: `아기 / 애기` (either), `1월 (일월)` (numeral or spelled out), `평생 (동안)` (optional extra word), `옛 _____` (blank), `어때?` (punctuation ignored).
+- Some Korean cells hold notes. Every page accepts each listed form: `아기 / 애기` (either), `1월 (일월)` (numeral or spelled out), `평생 (동안)` (optional extra word), `옛 _____` (blank), `어때?` (punctuation ignored).
 
 ### Scope: lesson and topic
 
-Learn Words, Learn Grammar, Words, Sentences and Stats share a scope selector at the top of the page:
+Learn Words, Learn Grammar, Ask AI, Words, Sentences, Grammar review and Progress share a lesson selector. Learn Words, Words, Sentences and Progress also have a topic box:
 
 - **Up to lesson N**: only words and grammar points from lessons 1 to N. Remembered per browser.
-- **Topic (optional)**: the learner types a topic in their own words ("food", "days of the week") and presses Apply. One AI call picks the matching words at or below lesson N, so a beginner never gets advanced words. The result is saved per (topic, lesson), so using it again is free. The page shows how the AI read the topic, the word count, "picked by AI, not validated", and a Clear button. With a topic, every tab uses only that topic's words. A topic does not filter grammar points. API: `POST /api/topics {name, lesson}`; the other endpoints take an optional `topic` id.
+- **Topic (optional)**: the learner types a topic in their own words ("food", "days of the week") and presses Apply. One AI call picks the matching words at or below lesson N, so a beginner never gets advanced words. The result is saved per (topic, lesson), so using it again is free. The page shows how the AI read the topic, the word count, "picked by AI, not validated", and a Clear button. With a topic, those pages use only that topic's words. A topic does not filter grammar points. API: `POST /api/topics {name, lesson}`; the other endpoints take an optional `topic` id.
   - The AI copies the chosen lines (`커피 = coffee`) and the server matches them to the list by text, keeping only words really in scope. (Numeric ids were tried first and the AI often wrote the wrong ones.)
 
 ### Learned words
 
-A word becomes **learned** by finishing it in the Learn Words tab or by "I already know this word". Words, Sentences and Stats use learned words only. Learned words are stored in the `learned` table.
+A word becomes **learned** by finishing it in Learn Words or by "I already know this word". Words, Sentences and Progress use learned words only. Learned words are stored in the `learned` table.
 
 ### Confidence and word selection
 
@@ -52,10 +62,10 @@ Confidence estimates the chance (0 to 100%) that the learner can spell a word ri
 - Both decays count from the **last correct answer**. Time decay halves every half-life in days. Answer decay halves every half-life × 10 answers since then (Words-drill answers to any word, including misses of this one, and Sentence answers), so forgetting also shows within one session.
 - The half-life is 1 after a miss and doubles with each correct answer in a row, up to 64 (64 days, 640 answers).
 - A word never answered correctly is 0%. A wrong answer can never raise confidence and a right answer can never lower it.
-- Words-drill answers count. Sentence answers also count, with one verdict for each word (see Tab 5). Learn Words results do not count.
+- Words-drill answers count. Sentence answers also count, with one verdict for each word (see Sentences). Learn Words results do not count.
 - Answer decay counts Words-drill answers and Sentence answers. One Sentence answer counts as one answer, not one per word.
 
-Grammar points have their own confidence with the same formula. See Tab 3.
+Grammar points have their own confidence with the same formula. See Learn Grammar.
 
 The Words drill picks the next word at random from the 5 least confident learned words in scope (never the word just answered, unless it is the only one). Unpracticed words are 0%, so newly learned words come up first.
 
@@ -85,11 +95,11 @@ For demos: a **Debug** checkbox in the menu (remembered per browser, off by defa
 
 Every Korean answer box handles the Korean input method: pressing Enter while the last syllable is still being composed waits for it to finish, so the whole answer is submitted.
 
-## Tab 1: Basics and Introduction (`/basics`)
+## Hangul basics (`/learn/basics`)
 
 ### Goal
 
-The other tabs assume you can already read Hangul and type it on a Korean keyboard. This tab teaches both, for a complete beginner: the Korean alphabet, the Korean 2-set (두벌식) keyboard layout, how to turn Korean typing on, and a short letter quiz. It does not use the scope selector.
+The other pages assume you can already read Hangul and type it on a Korean keyboard. This page teaches both, for a complete beginner: the Korean alphabet, the Korean 2-set (두벌식) keyboard layout, how to turn Korean typing on, and a short letter quiz. It does not use the scope selector.
 
 ### What the page shows
 
@@ -133,13 +143,13 @@ All letter and keyboard data is in `static/hangul.json`, so it lives in one plac
 ### Out of scope
 
 - No database tables and no server API: the page is static and runs in the browser.
-- Quiz results are not saved and do not appear on the Stats tab.
+- Quiz results are not saved and do not appear on Progress.
 - No AI calls.
 - Example words are a fixed list, not taken from the loaded vocab.
 
 ### Acceptance criteria
 
-- `/basics` loads, and every tab's menu links to it as the first item.
+- `/learn/basics` loads, and the Learn menu links to it first.
 - Clicking ㄱ lights up R. Clicking ㅘ lights up H (1) and K (2). Clicking ㄲ lights up R and Shift.
 - With the Korean keyboard on, typing in the practice box lights up each key pressed (typing 한국 lights ㅎ, ㅏ, ㄴ, ㄱ, ㅜ, ㄱ in turn).
 - All keys are the same width, and the top row ends further right than the other two.
@@ -149,11 +159,11 @@ All letter and keyboard data is in `static/hangul.json`, so it lives in one plac
 - Typing English letters in the quiz or practice box shows the switch hint.
 - `pytest` passes, including tests that check `hangul.json`: 40 unique letters (14/5/10/11), every field present, every key exists on the keyboard, single-key letters match their key, and romanizations are unique.
 
-## Tab 2: Learn Words (`/`)
+## Learn Words (`/learn/words`)
 
 ### Goal
 
-Introduce new words before they are drilled, so practice only ever uses words the learner has seen. This is the home page.
+Introduce new words before they are drilled, so practice only ever uses words the learner has seen. 
 
 ### What the page shows
 
@@ -169,7 +179,7 @@ Introduce new words before they are drilled, so practice only ever uses words th
 ### Rules
 
 - The English check is lenient: case, a/an/the, punctuation and apostrophe style are ignored; a meaning is accepted without a leading "to " or "to be " ("big" for "to be big"); bracketed notes may be left out or written out ("that" or "that thing" for "that (thing)"); several meanings may be listed if each is right ("I, me"); a small typo is allowed for answers of 4+ letters.
-- Learn Words results do not change confidence. A newly learned word starts at 0%, so the Words tab brings it up first.
+- Learn Words results do not change confidence. A newly learned word starts at 0%, so the Words drill brings it up first.
 
 ### API
 
@@ -182,13 +192,13 @@ Introduce new words before they are drilled, so practice only ever uses words th
 - "I already know this word" marks the word learned immediately.
 - Finishing a batch sends its "done" requests at once without server errors.
 
-## Tab 3: Learn Grammar (`/grammar`)
+## Learn Grammar (`/learn/grammar`)
 
 ### Goal
 
 Grammar is the hardest part of Korean for an English speaker. Textbooks explain each point one way only. If that way does not work for the learner, the learner has no other path. Many apps give no explanation at all: they show a sentence and its translation and expect the learner to find the rule.
 
-This tab teaches each grammar point with an explanation that adapts to the learner, many examples, and practice that shows how the point is used and where its nuance is.
+This page teaches each grammar point with an explanation that adapts to the learner, many examples, and practice that shows how the point is used and where its nuance is.
 
 ### Grammar data
 
@@ -217,12 +227,12 @@ The krdict API: `https://krdict.korean.go.kr/api/search` and `/api/view`, XML re
 ### Learned and in-scope points
 
 - A point is **in scope** when its lesson is at or below the scope lesson N.
-- A point becomes **learned** when the learner finishes it in "Learn new" or presses "I already know this". Learned points are stored in the `grammar_learned` table.
+- A point becomes **learned** when the learner finishes its practice or presses "I already know this". Learned points are stored in the `grammar_learned` table.
 - New points come in curriculum order (lesson, then position in the lesson).
 
 ### The lesson
 
-Each point has one main lesson. It is written once (Sonnet), saved, and free to show again. The page shows its parts in this order:
+Each point has one main lesson. It is written once (Sonnet), saved, and free to show again. The lesson has these parts, in this order:
 
 1. **Intro**: why the point matters to the learner, in one or two short paragraphs.
 2. **Sections**: three to five, numbered. Each has a heading, a body, and optionally:
@@ -237,7 +247,7 @@ Each point has one main lesson. It is written once (Sonnet), saved, and free to 
 
 The server keeps a quiz only when it has 2 to 4 different choices and exactly one correct choice, and the correct choice passes the fixed spelling rules. It shuffles the choices once, so the right answer is not always first. A section with no heading or body is dropped. Lessons saved before sections existed (rule, table, examples, one nuance) are shown as plain sections and are not regenerated.
 
-Examples use learned words where possible. They may use at most 2 unlearned words. Unlearned words and names are underlined with a hover hint, the same as on the Sentences tab.
+Examples use learned words where possible. They may use at most 2 unlearned words. Unlearned words and names are underlined with a hover hint, the same as on Sentences.
 
 The server removes any example, or "right" sentence in Common mistakes, with a spelling mistake the model often makes (see Practice: fixed rules). A lesson left with fewer than 6 examples is refused, and the page shows an error.
 
@@ -247,22 +257,27 @@ The server removes any example, or "right" sentence in Common mistakes, with a s
 
 ### Adapting the explanation
 
-1. **Explain it differently**: a button under the lesson. One AI call writes a new explanation from an angle the earlier ones did not use (an analogy, a story, a contrast with English, taking sentences apart).
-2. **Explain it like...**: a short text box. The learner types a request in their own words ("with food examples", "like I am 10", "compare it to Spanish"). One AI call writes an explanation that follows the request.
-3. **Free questions**: a text box, "Ask about this point". The learner asks anything ("why is it 를 here and not 가?"). One AI call (Sonnet) answers it. The answer uses the point's summary, its sources and the explanation on screen. Questions and answers stay on the page for this point and are saved.
-4. **Learner profile**: the app learns how the learner likes things explained and shapes new lessons to fit (see below).
+Each step of a lesson has a **Help me with this** button. It opens one panel with these controls:
 
-Explanations from 1 and 2 are saved per point. When a point has any, small tabs ("Lesson", "New angle 1", "with food examples") switch between them and the main lesson.
+1. **Explain it differently**: one AI call writes a new explanation from an angle the earlier ones did not use (an analogy, a story, a contrast with English, taking sentences apart).
+2. **One text box** with two buttons:
+   - **Answer my question** (also the Enter key): one AI call (Sonnet) answers the question ("why is it 를 here and not 가?"). The answer uses the point's summary, its sources and the explanation on screen. Questions and answers stay in the panel for this point and are saved.
+   - **Rewrite the lesson this way**: one AI call writes an explanation that follows the request ("with food examples", "like I am 10"). A request can be at most 200 characters.
+3. A link to **How you like things explained** on Progress.
+
+The app also learns how the learner likes things explained and shapes new lessons to fit (see Learner profile).
+
+New explanations are saved per point. When a point has any, a **Version** row ("Original", "New angle 1", "with food examples") switches between them and the main lesson. Each version has its own steps, and switching starts at step 1.
 
 ### Learner profile
 
 The profile is a short list of plain-English notes on how the learner likes grammar explained ("likes food examples", "wants a comparison with English first"). It is stored in the `learner_notes` table.
 
-- **Inferred**: the app records each "Explain it differently" and "Explain it like..." request, and which explanation was on screen when the learner then answered the point's first practice item right or wrong. After every 3 new records, one AI call (Haiku) turns them into at most 5 notes.
-- **Set by the learner**: the page shows the notes under a "How you like things explained" heading. The learner can remove a note or type a new one ("Always compare with English").
+- **Inferred**: the app records each "Explain it differently" and "Rewrite the lesson this way" request, and which explanation was on screen when the learner then answered the point's first practice item right or wrong. After every 3 new records, one AI call (Haiku) turns them into at most 5 notes.
+- **Set by the learner**: Progress shows the notes under a "How you like things explained" heading. The learner can remove a note or type a new one ("Always compare with English").
   - The AI never rewrites the learner's own notes, and never adds back a note the learner removed.
   - The notes update runs in the background, so nothing on the page waits for it. If it fails, the records are kept for the next update.
-- Every new lesson, "Explain it differently" and "Explain it like..." prompt includes the notes. Lessons already saved do not change.
+- Every new lesson, "Explain it differently" and "Rewrite the lesson this way" prompt includes the notes. Lessons already saved do not change.
 
 ### Practice types
 
@@ -306,45 +321,58 @@ A deterministic engine conjugates verbs and adjectives. It does not need AI for 
   - A built-in list of common verbs with known classes makes sure every irregular class can be drilled before the learner's vocabulary has one.
 - **Conjugation items** come from the engine, not the AI: a learned verb (or a listed one) with an ending the point teaches. Endings for adjectives only (the modifier, 아/어지다) use adjectives, and endings for verbs only (~고 싶어요, ~고 있어요) use verbs. They cost nothing and are checked exactly. A wrong answer shows the right forms and the rule for the ending and the class ("ㅂ-irregular: before a vowel the final ㅂ becomes 우").
 
-### Learn new
+### The point list
 
-1. The page shows the next unlearned point in scope. Title, pattern and lesson are at the top.
-2. The point's lesson opens (see The lesson).
-3. The learner reads it and may use "Explain it differently", "Explain it like..." and "Ask about this point" as often as they like.
-4. "Practice this point" starts 4 practice items. For a point the engine supports: Conjugation, Fill the blank, Transform, Translate. For other points: Fill the blank, Compare (or another type when the point has no related points), Spot the error, Translate.
-5. A miss shows the answer and the reason, and puts the item type back at the end, at most twice per type. The lesson stays one click away ("Show the lesson").
-6. After the items, the point is learned. Mixed review follows if it is needed (see below), and then the next point opens.
-7. "I already know this" (at any step) marks the point learned at once and moves to the next point.
+`/learn/grammar` opens here. It makes no AI call.
 
-### Point list
+1. The "Up to lesson" selector.
+2. A **Next up** card with the next unlearned point in scope and a Start button. When every point in scope is learned, the card says so.
+3. Every point in scope, grouped by lesson. Each lesson heading shows how many points are learned ("3 of 5 learned"). Each row shows ✓ when learned, the title and the pattern.
 
-- Under the page, a collapsible list shows every point in scope with ✓ for learned points.
-- Clicking a point opens it at `/grammar?point=<id>`, learned or not. Stats links to points the same way.
-- A learned point shows "✓ Learned" in place of the finish buttons.
+A row opens `/learn/grammar?point=<id>`, learned or not. Progress, Home and Sentences link to points the same way. New points come in curriculum order.
 
-### Review
+### Reading a lesson
 
-- A "Review" mode on the same page. It shows practice items for learned points in scope, weakest point first.
+1. The top of the page has "← All grammar points", the lesson number, the title, the pattern, and **I already know this** (or "✓ Learned").
+2. The lesson shows one step at a time:
+   - the intro,
+   - one step for each section, with its table, examples, quizzes and nuances,
+   - **Put it together**: the worked example and the common mix-ups,
+   - **Summary**, with **Practice this point**.
+
+   A step with no content is skipped. The Summary step always shows, because it holds the practice button.
+3. **Back** and **Next** move between steps. A row of progress bars shows the place, and each one jumps to its step. A quiz does not block Next. A quiz answer stays when the learner leaves the step and comes back.
+4. The address holds the step (`#step=3`), so a reload keeps the place.
+5. Every step shows the Help me with this button, the "AI-written, not validated by a native speaker" label and the source line.
+6. When the lesson cannot be written, the page shows the reason and a **Try again** button.
+
+### Practice a point
+
+1. **Practice this point** starts 4 practice items. For a point the engine supports: Conjugation, Fill the blank, Transform, Translate. For other points: Fill the blank, Compare (or another type when the point has no related points), Spot the error, Translate.
+2. A miss shows the answer and the reason, and puts the item type back at the end, at most twice per type. "← Back to the lesson" and "Show the lesson" are always there.
+3. After the items, the point is learned. The end screen shows "✓ Learned", **Next point** (the next unlearned point in scope) and **All grammar points**.
+4. **I already know this** marks the point learned at once and shows the same end screen.
+
+No review items appear between lessons. Review is a Practice page.
+
+### Grammar review (`/practice/grammar`)
+
+- It shows practice items for learned points in scope, weakest point first.
 - It picks the next point at random from the 3 least confident learned points, never the point just answered unless it is the only one.
 - Each item comes from a random type that fits the point.
-- Every practice item, in Review and in Learn new, has a collapsible "Show the lesson" that shows the point's saved lesson.
-
-### Mixed review in Learn new
-
-- Between points (after one point is learned and before the next one opens), the page shows 1 or 2 review items when any learned point is below 50% confidence.
-- Review never appears inside a point's explanation or its practice.
-- A **Focus** checkbox (remembered per browser, off by default) turns mixed review off.
+- Every practice item, here and in Learn Grammar, has a collapsible "Show the lesson" that shows the point's saved lesson.
+- With no learned point, the page links to Learn Grammar. After any other error it shows **Try again**.
 
 ### Grammar confidence
 
 - Same formula as word confidence: accuracy × time decay × answer decay, from the last correct answer.
-- Answer decay counts grammar answers only: Review answers, Learn new practice answers, and Sentence grammar verdicts.
+- Answer decay counts grammar answers only: Grammar review answers, Learn Grammar practice answers, and Sentence grammar verdicts.
 - All practice answers count, including AI-graded ones. "Almost" counts as a miss.
 - An "ungraded" answer (AI failed) is not recorded.
 
-### Debug panel (Learn Grammar)
+### Debug panel (Learn Grammar and Grammar review)
 
-With Debug on, the page shows:
+With Debug on, both pages show:
 
 - Every learned point in scope, least confident first, with the same columns as the word Debug panel.
 - The learner notes and the records they were made from.
@@ -352,19 +380,18 @@ With Debug on, the page shows:
 ### Rules
 
 - Grammar points are not filtered by topic.
-- Every AI output on this tab is labeled "AI-written, not validated by a native speaker".
+- Every AI output on the grammar pages is labeled "AI-written, not validated by a native speaker".
 - AI calls follow Shared parts: AI usage. Explanations, items and answers are JSON with a fixed schema.
 
 ### API
 
-- `GET /api/grammar/next?lesson` returns the next unlearned point (or null) and the outline of points in scope. The page then asks for the explanation separately, because a new explanation can take up to a minute.
-- `GET /api/grammar/point?id&lesson` returns one point, the outline, and its saved custom explanations.
-- Both return the point's `practice_plan`, the 4 item types of Learn new practice in order.
+- `GET /api/grammar/outline?lesson` returns `next` (the next unlearned point in scope, or null) and `lessons`: each lesson in scope with its learned count and its points. It makes no AI call.
+- `GET /api/grammar/point?id&lesson` returns one point and its saved custom explanations. It writes the following point's lesson in the background. The point has its `practice_plan`, the 4 item types of its practice in order.
 - `GET /api/grammar/explain?point&lesson` returns the point's saved lesson, or writes it.
 - `POST /api/grammar/explain {point, lesson, request}` makes an explanation from a free style request. An empty request makes one from a new angle.
 - `POST /api/grammar/ask {point, lesson, question, explanation_id}` answers a free question about the explanation on screen.
 - `GET /api/grammar/item?point&type&lesson` returns an unseen practice item of that type for the point.
-- `GET /api/grammar/review?lesson&exclude&below` returns an item for one of the 3 least confident learned points. With `below`, only points under that confidence count (mixed review uses 0.5). 404 when there is none.
+- `GET /api/grammar/review?lesson&exclude` returns an item for one of the 3 least confident learned points. 404 when there is none.
 - `GET /api/grammar/debug?lesson&exclude` returns every learned point in scope with its confidence parts, the review pool, and the profile.
 - `POST /api/grammar/answer {item_id, answer, source, shown}` checks an answer, records it in `grammar_attempts`, and returns the verdict, reason, accepted answers, who graded it (`exact`, `jev` or `llm`), and the point's confidence before and after. `shown` is sent with a new point's first practice answer and names the explanation on screen, for the learner profile.
 - `POST /api/grammar/why {item_id, answer}` returns Haiku's verdict and reason for an answer. It records nothing.
@@ -377,19 +404,57 @@ With Debug on, the page shows:
 - Every point with sources shows the source line and a working krdict link.
 - The first point's lesson shows the rule and forms before at least 6 examples, each with a breakdown.
 - Opening a point with a saved lesson makes no AI call. Opening a point writes the next point's lesson in the background.
-- "Explain it differently" and "Explain it like..." add a tab, and switching tabs makes no AI call.
+- "Explain it differently" and "Rewrite the lesson this way" add a version, and switching versions makes no AI call.
 - A spinner with elapsed seconds shows while the AI writes.
 - "Ask about this point" answers and keeps the answer on the page after a reload.
 - The conjugation engine gives the right forms for a fixed test list that covers every class and every listed ending, including both contracted and full forms.
 - 저가 for "저___ 학생이에요" (expected 는) is marked wrong with a reason. A Compare item that accepts both forms marks both correct.
 - After an answer, the point's confidence changes by the same rules as a word: a wrong answer never raises it, and a right answer never lowers it.
-- With Focus on, no review item appears in Learn new.
-- After 3 "Explain it like... with food examples" requests, a note about food examples appears and the next lesson prompt includes it.
+- The point list makes no AI call. A lesson shows one step at a time, and a reload keeps the step.
+- No review item appears between lessons.
+- After 3 "Rewrite the lesson this way: with food examples" requests, a note about food examples appears and the next lesson prompt includes it.
 - A free answer with a one-letter typo (학상 for 학생) is graded wrong. "Why is this wrong?" explains it and does not change the recorded grade.
 - No item is served whose accepted answer is misspelled (뭐에요) or a dictionary form (이다 in "저것은 나무___.").
 - Conjugation items make no AI call.
 
-## Tab 4: Words (`/words`)
+## Ask AI (`/learn/ask`)
+
+### Goal
+
+A learner often has a question that belongs to no single grammar point ("how do I order food politely?"). This page answers it.
+
+### What the page shows
+
+- A question box and the "Up to lesson" selector.
+- The current chat, oldest question first. Each answer can have example sentences.
+- **Start a new chat**, and a closed list of earlier chats, most recently used first, each named by its first question.
+- The label "AI-written, not validated by a native speaker".
+- The address holds the chat (`?chat=2`), so a reload keeps it. The menu link opens a new chat.
+
+### Rules
+
+- Only the Korean language and Korean culture. The model marks each question as on or off topic. For an off-topic question the server shows a fixed refusal and drops what the model wrote. The model makes this choice, so it is not a strict filter.
+- One Sonnet call per question (medium effort), with the shared call limit, log and error messages.
+- The prompt has the lesson number, the learned grammar point titles, the learner notes and the last 6 turns of the chat.
+- A question has 1 to 500 characters.
+- The server removes example sentences that break the fixed spelling rules.
+- A failed call saves nothing, and the question stays in the box.
+- Ask AI does not change confidence or the learner notes.
+- Chats are stored in the `ask_messages` table. There is no way to delete a chat yet.
+
+### API
+
+- `POST /api/ask {chat, question, lesson}` answers and saves. `chat` is null for a new chat. It returns the chat number, the answer and the examples.
+- `GET /api/ask?chat` returns the chat's messages. 404 for an unknown chat.
+- `GET /api/ask/chats` returns every chat with its first question and number of questions.
+
+### Acceptance criteria
+
+- A follow-up question ("and for coffee?") is answered with the earlier turns in mind.
+- An off-topic question gets the fixed refusal.
+- A saved chat shows again after a reload with no AI call.
+
+## Words (`/practice/words`)
 
 ### Goal
 
@@ -418,11 +483,11 @@ Drill the spelling of learned words, weakest first, with feedback precise enough
 - 일월 is accepted for "January"; 저 is accepted for 그 "that" but 그 is not accepted for 저 "that (when something is far away)".
 - A wrong answer never raises the word's confidence; a right one never lowers it.
 
-## Tab 5: Sentences (`/sentences`)
+## Sentences (`/practice/sentences`)
 
 ### Goal
 
-Practice learned words and learned grammar in context: translate a short English sentence into Korean. This tab is also the main place where grammar is practiced in real use.
+Practice learned words and learned grammar in context: translate a short English sentence into Korean. This page is also the main place where grammar is practiced in real use.
 
 ### What the page shows
 
@@ -464,15 +529,15 @@ Practice learned words and learned grammar in context: translate a short English
 - A sentence lists only learned grammar points, and always includes the focus point.
 - A wrong word in an otherwise right answer lowers only that word's confidence.
 
-## Tab 6: Dashboard (`/dashboard`)
+## Home (`/`)
 
 ### Goal
 
-Show at a glance how far the learner is through the course, whether they are keeping a study habit, and what to do next. Stats keeps the detailed lists.
+Show at a glance how far the learner is through the course, whether they are keeping a study habit, and what to do next. Progress keeps the detailed lists.
 
 ### What the page shows
 
-The page has an "Up to lesson" selector, shared with the other tabs, and no topic box. Progress, the next steps and mistakes cover the lessons up to the selected one. Activity, the streak and the daily goal cover the whole course, because they measure the habit, not the scope.
+The page has an "Up to lesson" selector, shared with the other pages, and no topic box. Progress, the next steps and mistakes cover the lessons up to the selected one. Activity, the streak and the daily goal cover the whole course, because they measure the habit, not the scope.
 
 1. **Summary tiles**:
    - words learned, out of the words in scope
@@ -486,7 +551,7 @@ The page has an "Up to lesson" selector, shared with the other tabs, and no topi
    - a box to change the target
    - Every answer in the Words drill, Sentences and grammar practice or review counts. Learn Words steps do not.
    - The target is a whole number from 1 to 500, saved in the database, with a default of 20.
-3. **What to do next**: links to the right tab, in this order, leaving out lines that do not apply:
+3. **What to do next**: links to the right page, in this order, leaving out lines that do not apply:
    - answers left for today's goal
    - learned words below 80% confidence to review
    - new words left to learn
@@ -523,14 +588,14 @@ Days are the learner's local days. The page sends the browser's time zone offset
 
 ### Acceptance criteria
 
-- The tile counts match Stats for the same lesson.
+- The tile counts match Progress for the same lesson.
 - Answering in Words, Sentences or grammar practice raises today's goal bar and today's calendar square.
 - A new goal is still set after a reload.
 - An answer at 9 p.m. local time counts for that local day, even when it is already the next day in UTC.
 - Missing yesterday and today breaks the current streak. Not having studied yet today does not.
 - An empty database shows zeros, "—" and empty-state text instead of errors.
 
-## Tab 7: Stats (`/stats`)
+## Progress (`/progress`)
 
 ### Goal
 
@@ -543,7 +608,7 @@ Show progress for words and grammar in the current scope and explain how confide
 - **Not seen in a while**: the 10 practiced words seen longest ago.
 - **All learned words by confidence** (collapsible): lesson, attempts, streak, confidence bar.
 - **Grammar**: "Learned X of Y grammar points. Average confidence N%." Then the 5 weakest points, and all learned points by confidence (collapsible), each linking to its explanation.
-- **How you like things explained**: the learner notes (see Learn Grammar: Learner profile).
+- **How you like things explained**: the learner notes. The learner can remove a note or add one here (see Learn Grammar: Learner profile).
 - **About confidence**: the formula and rules in plain words (see Shared parts).
 
 ### API
@@ -561,6 +626,8 @@ Show progress for words and grammar in the current scope and explain how confide
 Accounts and login, audio, deployment, an error taxonomy, a "this looks wrong" button for AI output, and styling beyond readable. AI output (sentences, grading, topic word lists, grammar explanations and items) is labeled as unvalidated rather than checked by a person. Review of AI output by native speakers happens outside the app. Grammar for lessons beyond the loaded word lists is not built.
 
 ## Build order
+
+This section is history. It uses the tab names of that time.
 
 The grammar feature was built in these steps, in this order. All six are done. Each step ended with passing tests and a working page, so the learner could test it before the next step started. Changes made along the way are in the sections above, and the main ones are:
 
@@ -581,8 +648,8 @@ The grammar feature was built in these steps, in this order. All six are done. E
 These are choices the learner did not make. Each one has a default in this spec.
 
 1. Profile: notes are remade after every 3 new records, at most 5 notes.
-2. Practice length in Learn new: 4 items per point.
-3. Mixed review: 1 or 2 items, only when a learned point is below 50%.
+2. Practice length in Learn Grammar: 4 items per point.
+3. Ask AI sends the last 6 turns of a chat.
 4. Review picks from the 3 least confident points. Words picks from 5.
 5. "Almost" counts as a miss for grammar confidence.
 6. Sentences minimum: 5 learned words and all Lesson 1 points.
