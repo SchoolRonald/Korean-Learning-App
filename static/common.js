@@ -15,7 +15,37 @@ const MENU = [
     { label: "Grammar review", href: "/practice/grammar", help: "Answer questions on the grammar you learned, weakest first." },
   ] },
   { label: "Progress", href: "/progress" },
+  { label: "Settings", href: "/settings" },
 ];
+
+const SETTINGS = { romanization: false, debugToggle: true };
+
+function setting(name) {
+  try {
+    const saved = localStorage.getItem(`setting.${name}`);
+    return saved === null ? SETTINGS[name] : saved === "1";
+  } catch {
+    return SETTINGS[name];
+  }
+}
+
+function saveSetting(name, on) {
+  try {
+    localStorage.setItem(`setting.${name}`, on ? "1" : "0");
+    // A Debug checkbox that comes back later starts unchecked.
+    if (name === "debugToggle" && !on) localStorage.removeItem("debug");
+  } catch {}
+}
+
+function romanLine(korean, tag = "div") {
+  return setting("romanization") && /[가-힣]/.test(korean) ? el(tag, romanize(korean), "romanization") : "";
+}
+
+function koreanCell(korean) {
+  const cell = el("td", korean, "korean-cell");
+  cell.append(romanLine(korean));
+  return cell;
+}
 
 function menuRow(items, current, section) {
   const row = el("div", "", "menu-row");
@@ -249,6 +279,7 @@ function initDebug(mode) {
 // The "Debug" checkbox in the nav bar. onChange(on) runs after each toggle.
 function addDebugToggle(onChange) {
   debugOn = debugStored();
+  if (!setting("debugToggle")) return;
   const box = el("input");
   box.type = "checkbox";
   box.checked = debugOn;
@@ -264,7 +295,7 @@ function addDebugToggle(onChange) {
 }
 
 function debugStored() {
-  try { return localStorage.getItem("debug") === "1"; } catch { return false; }
+  try { return setting("debugToggle") && localStorage.getItem("debug") === "1"; } catch { return false; }
 }
 
 // With Debug on, every page shows the AI calls made in this server run in the bottom-left corner.

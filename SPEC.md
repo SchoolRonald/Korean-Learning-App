@@ -7,7 +7,7 @@ Gongbu teaches Korean vocabulary and grammar, following the lesson order of howt
 1. It scores how well each word and grammar point is remembered (its **confidence**) and drills the weakest first.
 2. It explains grammar in the way that works for the learner, and it learns that way from what the learner asks for.
 
-The menu on every page has four sections: **Home**, **Learn**, **Practice** and **Progress**. Learn pages teach. Practice pages test. Learn and Practice show a second menu row with their own pages (see DECISIONS.md D-013).
+The menu on every page has five sections: **Home**, **Learn**, **Practice**, **Progress** and **Settings**. Learn pages teach. Practice pages test. Learn and Practice show a second menu row with their own pages (see DECISIONS.md D-013).
 
 | Section | Page | URL | Purpose |
 |---|---|---|---|
@@ -21,7 +21,8 @@ The menu on every page has four sections: **Home**, **Learn**, **Practice** and 
 | | Words | `/practice/words` | Spelling drill on learned words |
 | | Sentences | `/practice/sentences` | Translate AI-generated sentences built from learned words and grammar |
 | | Grammar review | `/practice/grammar` | Questions on learned grammar points, weakest first |
-| Progress | Progress | `/progress` | Detailed lists of learned words and grammar, and the explanation notes |
+| Progress | Progress | `/progress` | Detailed lists of learned words and grammar |
+| Settings | Settings | `/settings` | Romanization, the Debug checkbox, and how the learner likes things explained |
 
 The Learn and Practice pages show one card for each of their pages, with a title and one sentence of help. The menu comes from one list in `static/common.js`.
 
@@ -299,7 +300,7 @@ Each step of a lesson has a **Help me with this** button. It opens one panel wit
 2. **One text box** with two buttons:
    - **Answer my question** (also the Enter key): one AI call (Sonnet) answers the question ("why is it 를 here and not 가?"). The answer uses the point's summary, its sources and the explanation on screen. Questions and answers stay in the panel for this point and are saved.
    - **Rewrite the lesson this way**: one AI call writes an explanation that follows the request ("with food examples", "like I am 10"). A request can be at most 200 characters.
-3. A link to **How you like things explained** on Progress.
+3. A link to **How you like things explained** on Settings.
 
 The app also learns how the learner likes things explained and shapes new lessons to fit (see Learner profile).
 
@@ -310,7 +311,7 @@ New explanations are saved per point. When a point has any, a **Version** row ("
 The profile is a short list of plain-English notes on how the learner likes grammar explained ("likes food examples", "wants a comparison with English first"). It is stored in the `learner_notes` table.
 
 - **Inferred**: the app records each "Explain it differently" and "Rewrite the lesson this way" request, and which explanation was on screen when the learner then answered the point's first practice item right or wrong. After every 3 new records, one AI call (Haiku) turns them into at most 5 notes.
-- **Set by the learner**: Progress shows the notes under a "How you like things explained" heading. The learner can remove a note or type a new one ("Always compare with English").
+- **Set by the learner**: Settings shows the notes under a "How you like things explained" heading. The learner can remove a note or type a new one ("Always compare with English").
   - The AI never rewrites the learner's own notes, and never adds back a note the learner removed.
   - The notes update runs in the background, so nothing on the page waits for it. If it fails, the records are kept for the next update.
 - Every new lesson, "Explain it differently" and "Rewrite the lesson this way" prompt includes the notes. Lessons already saved do not change.
@@ -644,7 +645,6 @@ Show progress for words and grammar, and explain how confidence works.
 - **Not seen in a while**: the 10 practiced words seen longest ago.
 - **All learned words by confidence** (collapsible): lesson, attempts, streak, confidence bar.
 - **Grammar**: "Learned X of Y grammar points. Average confidence N%." Then the 5 weakest points, and all learned points by confidence (collapsible), each linking to its explanation.
-- **How you like things explained**: the learner notes. The learner can remove a note or add one here (see Learn Grammar: Learner profile).
 - **About confidence**: the formula and rules in plain words (see Shared parts).
 
 ### API
@@ -656,6 +656,31 @@ Show progress for words and grammar, and explain how confidence works.
 - With a topic, word counts and lists cover only its words. Lists cover only learned words.
 - A word with no misses never appears under Weakest words.
 - Grammar counts and lists cover all points.
+
+## Settings (`/settings`)
+
+### What the page shows
+
+1. **Show romanization** (off by default). It shows Revised Romanization under Korean text.
+2. **Allow Debug** (on by default). When off, no page shows the Debug checkbox, the Debug panels or the AI call counter, even when Debug was on before. When allowed again, Debug starts unchecked.
+3. **How you like things explained**: the learner notes (see Learn Grammar: Learner profile). The learner adds and removes them here. Each note says whether the learner or the app wrote it.
+
+The two switches are saved per browser. The notes are saved in the database.
+
+### Romanization
+
+- `static/romanize.js` makes it from rules, with no AI call. It applies the sound changes between syllables that spelling alone decides: a final consonant moves to a following vowel, nasal sounds (입니다 imnida), ㄹ changes (신라 silla), ㅎ changes (좋아요 joayo, 좋고 joko) and 같이 gachi. It does not show tensed consonants, as the system does not. It cannot know changes that depend on the word, so a few words sound different from the line shown.
+- It never gives away an answer:
+  - Learn Words shows it in the type-over and meaning steps, not in the fill-the-blank step until the answer shows.
+  - The spelling drill and Sentences show it only with the answer.
+  - Grammar practice shows it under the question's Korean (the blank stays a blank) and under the accepted answers.
+- It also shows in grammar lessons (examples, tables, the worked example, the right sentences in mix-ups), question answers, topic word lists, Progress and Home. Compare choices and quizzes do not show it.
+
+### Acceptance criteria
+
+- `pytest` checks the romanization of a fixed word list (it needs Node, and is skipped without it).
+- With Debug not allowed, no page shows the Debug checkbox.
+- With romanization on, the spelling drill shows none before an answer.
 
 ## Out of scope (whole app)
 

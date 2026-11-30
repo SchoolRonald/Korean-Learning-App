@@ -102,21 +102,22 @@ function renderItem(item) {
   $("answer-row").hidden = item.type === "compare";
   $("choices").replaceChildren();
   if (item.type === "fill" || item.type === "compare") {
-    prompt.push(blankLine(item.sentence), el("div", item.english, "english"));
+    prompt.push(blankLine(item.sentence), romanLine(item.sentence), el("div", item.english, "english"));
     input.placeholder = "Type what goes in the blank";
   } else if (item.type === "conjugate") {
     const line = el("div", "", "korean");
     line.append(el("b", item.verb), ` (${item.meaning})`);
-    prompt.push(el("p", "Conjugate this word.", "muted"), line, el("div", `→ ${item.ending_name}`, "english"));
+    prompt.push(el("p", "Conjugate this word.", "muted"), line, romanLine(item.verb), el("div", `→ ${item.ending_name}`, "english"));
     input.placeholder = "Type the conjugated form";
   } else if (item.type === "transform") {
     prompt.push(el("p", `${item.instruction}. Type the whole sentence.`, "muted"),
-      el("div", item.sentence, "korean"), el("div", `Meaning after the change: ${item.english}`, "english"));
+      el("div", item.sentence, "korean"), romanLine(item.sentence),
+      el("div", `Meaning after the change: ${item.english}`, "english"));
     input.value = item.sentence;
     input.placeholder = "The changed sentence";
   } else if (item.type === "spot") {
     prompt.push(el("p", "This sentence has one grammar mistake. Fix it and type the whole sentence.", "muted"),
-      el("div", item.wrong, "korean"), el("div", `Meaning: ${item.english}`, "english"));
+      el("div", item.wrong, "korean"), romanLine(item.wrong), el("div", `Meaning: ${item.english}`, "english"));
     input.value = item.wrong;
     input.placeholder = "The corrected sentence";
   } else {
@@ -192,7 +193,8 @@ function showVerdict(r, item, answer) {
   const jevWrong = r.graded_by === "jev" && !r.correct;
   const nodes = [el("p", head, cls), el("p", jevWrong ? `About the answer: ${r.reason}` : r.reason)];
   if (!r.correct || r.answers.length > 1) {
-    nodes.push(el("p", `${r.answers.length > 1 ? "Accepted answers" : "Answer"}: ${r.answers.join("  /  ")}`, "korean"));
+    const answers = r.answers.join("  /  ");
+    nodes.push(el("p", `${r.answers.length > 1 ? "Accepted answers" : "Answer"}: ${answers}`, "korean"), romanLine(answers));
   }
   if (jevWrong) nodes.push(whyButton("/api/grammar/why", { item_id: item.id, answer }));
   if (r.graded_by === "jev") {

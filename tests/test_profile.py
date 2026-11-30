@@ -85,7 +85,7 @@ def test_failed_notes_update_keeps_records_for_next_time(client):
     assert summary["notes"] == [] and summary["records_until_update"] == 0
 
 
-def test_stats_show_all_grammar_and_notes(client):
+def test_stats_show_all_grammar(client):
     client.post("/api/grammar/done", json={"point": POINT})
     client.post("/api/grammar/done", json={"point": "past-tense"})
     client.post("/api/grammar/profile", json={"add": "Short sentences"})
@@ -94,7 +94,7 @@ def test_stats_show_all_grammar_and_notes(client):
     stats = client.get("/api/stats").json()
     assert stats["grammar"]["total"] == len(grammar.points()) and stats["grammar"]["learned"] == 2
     assert {p["id"] for p in stats["grammar"]["weakest"]} == {POINT, "past-tense"}
-    assert [n["text"] for n in stats["notes"]] == ["Short sentences"]
+    assert [n["text"] for n in client.get("/api/grammar/profile").json()["notes"]] == ["Short sentences"]
     assert "Grammar" in client.get("/progress").text
 
 

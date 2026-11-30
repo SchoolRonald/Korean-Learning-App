@@ -35,17 +35,6 @@
   <div id="grammar-points"></div>
 </details>
 
-<h2 id="explanation-notes">How you like things explained</h2>
-<p class="muted">New grammar lessons follow these notes. The app writes some from what you ask for
-(Explain it differently, Rewrite the lesson this way), and you can remove them or add your own.
-Lessons already written do not change.</p>
-<ul id="notes"></ul>
-<div class="ask">
-  <input id="note-text" placeholder="e.g. Always compare with English" autocomplete="off" maxlength="120">
-  <button id="note-add">Add note</button>
-</div>
-<p class="wrong" id="note-status"></p>
-
 <h2>About confidence</h2>
 <p class="muted">Confidence estimates how likely you are to spell the word correctly right now.
 It is accuracy times two kinds of decay. Accuracy is (correct + 1) / (attempts + 2), so a single lucky answer
@@ -58,6 +47,7 @@ The spelling drill picks randomly from the 5 least confident words.</p>
 
 <div id="feedback"></div>
 
+<script src="/static/romanize.js"></script>
 <script src="/static/common.js"></script>
 <script>
 
@@ -94,7 +84,7 @@ function table(words, columns, empty) {
   return t;
 }
 
-const WORD = ["Korean", (w) => w.hangul];
+const WORD = ["Korean", (w) => koreanCell(w.hangul)];
 const ENGLISH = ["English", (w) => w.english];
 const CONFIDENCE = ["Confidence", (w) => confidenceCell(w.confidence), true];
 
@@ -106,53 +96,12 @@ function pointLink(p) {
   return td;
 }
 
-function showGrammar(g, notes) {
+function showGrammar(g) {
   $("grammar-summary").textContent =
     `Learned ${g.learned} of ${g.total} grammar points. Average confidence ${pct(g.avg_confidence)}.`;
   const columns = [["Point", pointLink], ["Lesson", (p) => p.lesson, true], ["Answers", (p) => p.attempts, true], CONFIDENCE];
   $("grammar-weakest").replaceChildren(table(g.weakest, columns, "No learned grammar points yet. Start in Learn > Grammar."));
   $("grammar-points").replaceChildren(table(g.points, columns, "No learned grammar points yet."));
-  showNotes(notes);
-}
-
-function showNotes(notes) {
-  const items = notes.map((n) => {
-    const li = el("li", n.text);
-    if (n.source === "learner") li.append(el("span", " (yours)", "muted"));
-    const remove = el("button", "Remove", "tab");
-    remove.addEventListener("click", () => changeNotes({ remove: n.id }));
-    li.append(" ", remove);
-    return li;
-  });
-  $("notes").replaceChildren(...(items.length ? items : [el("li", "No notes yet.", "muted")]));
-}
-
-async function changeNotes(change) {
-  $("note-status").textContent = "";
-  try {
-    const profile = await api("/api/grammar/profile", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(change),
-    });
-    showNotes(profile.notes);
-    if (change.add) $("note-text").value = "";
-  } catch (e) {
-    $("note-status").textContent = e.message;
-  }
-}
-
-$("note-add").addEventListener("click", () => {
-  const text = $("note-text").value.trim();
-  if (text) changeNotes({ add: text });
-});
-onEnter($("note-text"), () => $("note-add").click());
-let scrolledToHash = false;
-
-function scrollToHashOnce() {
-  if (scrolledToHash || !location.hash) return;
-  scrolledToHash = true;
-  document.querySelector(location.hash)?.scrollIntoView();
 }
 
 async function loadStats() {
@@ -181,8 +130,7 @@ async function loadStats() {
       ["Streak", (w) => w.streak, true],
       CONFIDENCE,
     ], "No learned words yet. Start in Learn > Words."));
-    showGrammar(s.grammar, s.notes);
-    scrollToHashOnce();
+    showGrammar(s.grammar);
   } catch (e) {
     showError(e.message);
   }

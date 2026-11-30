@@ -48,6 +48,7 @@
   <h2 id="session-title"></h2>
   <p class="muted" id="step"></p>
   <div id="target"></div>
+  <div id="target-roman"></div>
   <p id="meaning"></p>
   <div id="typebox">
     <div id="ghost" aria-hidden="true"></div>
@@ -65,6 +66,7 @@
 
 <div id="feedback"></div>
 
+<script src="/static/romanize.js"></script>
 <script src="/static/common.js"></script>
 <script>
 const REPS = 3;
@@ -149,6 +151,8 @@ function showItem() {
     $("meaning").textContent = w.english;
     $("answer").placeholder = "";
   }
+  // Not in the fill-the-blank step: it would spell out the missing syllable.
+  $("target-roman").replaceChildren(phase === "cloze" ? "" : romanLine(phase === "type" ? w.form : w.hangul));
   renderGhost();
   $("answer").focus();
 }
@@ -204,7 +208,7 @@ async function checkAnswer() {
     const parts = [el("p", r.correct ? "Correct!" : "Not quite. You'll see this one again.", r.correct ? "correct" : "wrong")];
     if (phase === "english") parts.push(el("p", `${w.hangul} means: ${w.english}`));
     else {
-      parts.push(el("p", `The word is ${w.form}`, "syllables"));
+      parts.push(el("p", `The word is ${w.form}`, "syllables"), romanLine(w.form));
       if (!r.correct) for (const line of r.feedback) parts.push(el("p", line, "muted"));
     }
     if (!r.correct) queue.push(current);
@@ -236,6 +240,7 @@ async function finishBatch() {
 function showFinished(learned) {
   phase = null;
   $("target").replaceChildren();
+  $("target-roman").replaceChildren();
   $("meaning").textContent = "";
   $("typebox").hidden = true;
   $("next").hidden = true;
@@ -396,7 +401,7 @@ async function showTopic(name) {
     const table = el("table");
     for (const w of list) {
       const row = el("tr");
-      row.append(el("td", w.learned ? "✓" : "", "point-check"), el("td", w.hangul, "korean-cell"), el("td", w.english),
+      row.append(el("td", w.learned ? "✓" : "", "point-check"), koreanCell(w.hangul), el("td", w.english),
         el("td", w.lesson === null ? "" : `Lesson ${w.lesson}`, "muted"), el("td", w.common ? "common" : "", "muted"));
       table.append(row);
     }

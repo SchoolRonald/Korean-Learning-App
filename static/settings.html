@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gongbu Settings</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<nav id="nav" data-page="/settings"></nav>
+<h1>Settings</h1>
+
+<h2>Display</h2>
+<p class="muted">These two are saved in this browser.</p>
+<label class="setting">
+  <input type="checkbox" data-setting="romanization">
+  <span>
+    <b>Show romanization</b>
+    <span class="muted">Shows how Korean sounds in English letters, for example
+      <span class="korean-cell">같이</span> = gachi. It stays hidden where it would give away an answer.
+      Rules make it (Revised Romanization), so a few words sound different. Try to read Hangul first.</span>
+  </span>
+</label>
+<label class="setting">
+  <input type="checkbox" data-setting="debugToggle">
+  <span>
+    <b>Allow Debug</b>
+    <span class="muted">Puts a Debug checkbox in the menu of the practice and grammar pages. When this is off,
+      the checkbox is hidden and Debug stays off.</span>
+  </span>
+</label>
+
+<h2 id="explanation-notes">How you like things explained</h2>
+<p class="muted">Tell the AI how you learn best, one note at a time. New grammar lessons, rewrites and Ask AI follow
+these notes. The app also writes some from what you ask for in grammar lessons. You can remove any note.
+Lessons already written do not change.</p>
+<ul id="notes"></ul>
+<div class="ask">
+  <input id="note-text" placeholder="e.g. Always compare with English" autocomplete="off" maxlength="120">
+  <button id="note-add">Add note</button>
+</div>
+<p class="wrong" id="note-status"></p>
+<div id="feedback"></div>
+
+<script src="/static/romanize.js"></script>
+<script src="/static/common.js"></script>
+<script>
+for (const box of document.querySelectorAll("[data-setting]")) {
+  box.checked = setting(box.dataset.setting);
+  box.addEventListener("change", () => saveSetting(box.dataset.setting, box.checked));
+}
+
+function showNotes(notes) {
+  const items = notes.map((n) => {
+    const li = el("li", n.text);
+    li.append(el("span", n.source === "learner" ? " (yours)" : " (written by the app)", "muted"));
+    const remove = el("button", "Remove", "tab");
+    remove.addEventListener("click", () => changeNotes({ remove: n.id }));
+    li.append(" ", remove);
+    return li;
+  });
+  $("notes").replaceChildren(...(items.length ? items : [el("li", "No notes yet.", "muted")]));
+}
+
+async function changeNotes(change) {
+  $("note-status").textContent = "";
+  try {
+    const profile = await api("/api/grammar/profile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(change),
+    });
+    showNotes(profile.notes);
+    if (change.add) $("note-text").value = "";
+  } catch (e) {
+    $("note-status").textContent = e.message;
+  }
+}
+
+$("note-add").addEventListener("click", () => {
+  const text = $("note-text").value.trim();
+  if (text) changeNotes({ add: text });
+});
+onEnter($("note-text"), () => $("note-add").click());
+
+api("/api/grammar/profile")
+  .then((profile) => {
+    showNotes(profile.notes);
+    if (location.hash === "#explanation-notes") $("explanation-notes").scrollIntoView();
+  })
+  .catch((e) => showError(e.message));
+</script>
+</body>
+</html>

@@ -42,6 +42,7 @@
 <div id="tip" class="tip" hidden></div>
 <div id="feedback"></div>
 
+<script src="/static/romanize.js"></script>
 <script src="/static/common.js"></script>
 <script>
 const SVG = "http://www.w3.org/2000/svg";
@@ -366,7 +367,7 @@ function simpleTable(rows, columns, empty) {
 
 function showMistakes(m) {
   $("missed-words").replaceChildren(simpleTable(m.words, [
-    ["Korean", (w) => w.hangul, "korean-cell"],
+    ["Korean", (w) => koreanCell(w.hangul)],
     ["English", (w) => w.english],
     ["Lesson", (w) => w.lesson ?? "—", "num"],
     ["Missed", (w) => `${num(w.fails)} of ${num(w.attempts)}`, "num"],

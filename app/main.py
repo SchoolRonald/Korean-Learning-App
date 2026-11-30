@@ -164,6 +164,7 @@ PAGES = {
     "/practice/sentences": "practice-sentences.html",
     "/practice/grammar": "practice-grammar.html",
     "/progress": "progress.html",
+    "/settings": "settings.html",
 }
 
 MOVED = {
@@ -296,8 +297,7 @@ def api_sentence_why(body: SentenceWhy):
 
 @app.get("/api/stats")
 def api_stats(topic: int | None = None):
-    return {**summary(db(), topic_ids=scope_ids(topic)),
-            "grammar": practice.grammar_summary(db()), "notes": profile.notes(db())}
+    return {**summary(db(), topic_ids=scope_ids(topic)), "grammar": practice.grammar_summary(db())}
 
 
 @app.get("/api/dashboard")

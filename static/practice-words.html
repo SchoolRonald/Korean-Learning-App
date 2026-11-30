@@ -23,6 +23,7 @@
 <div id="feedback"></div>
 <p class="muted">Needs a Korean keyboard/input method enabled in your OS.</p>
 
+<script src="/static/romanize.js"></script>
 <script src="/static/common.js"></script>
 <script>
 let word = null;
@@ -85,7 +86,7 @@ function showResult(result) {
     if (!s.expected) continue;
     syllables.append(el("span", s.expected, s.ok ? "" : "bad"));
   }
-  parts.push(syllables);
+  parts.push(syllables, romanLine(result.syllables.map((s) => s.expected).join("")));
 
   if (result.note) parts.push(el("p", result.note, "muted"));
   if (!result.correct) {
