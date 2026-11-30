@@ -68,19 +68,35 @@ The menu has four sections. **Learn** pages teach new material, and **Practice**
 
 - **Home** (http://localhost:8000): summary tiles, today's goal (answers per day, change it on the page), links for what to do next, your study streak and a 26-week activity calendar, words and grammar learned over time, how many learned items are strong, fading or weak, progress per lesson, and your most-missed words and grammar points. Days follow your computer's time zone.
 - **Learn > Hangul basics** (for complete beginners): how to turn on Korean typing in Windows and Mac, the alphabet (40 letters with sound, name and an example word), a drawn Korean keyboard that lights up the keys for a clicked letter or as you type, and a 10-question letter quiz. Quiz results are not saved.
-- **Learn > Words**: introduces new words 5 at a time. Each word: type it over 3 times, type its English meaning, then fill in a missing syllable. Finished words become available in Practice. The English check is lenient (case, "to"/"to be", a/the, bracketed notes, and small typos are ignored). If you already know a word, **I already know this word** skips its steps.
+- **Learn > Words**: introduces new words 5 at a time, from a course lesson, from the common words, or from a topic. Each word: type it over 3 times, type its English meaning, then fill in a missing syllable. Finished words become available in Practice. The English check is lenient (case, "to"/"to be", a/the, bracketed notes, and small typos are ignored). If you already know a word, **I already know this word** skips its steps.
 - **Learn > Grammar**: pick a point from the list, which is grouped by lesson. The lesson shows one step at a time, and **Help me with this** answers a question or rewrites the lesson your way. Four practice items finish the point.
 - **Learn > Ask AI**: ask your own questions about Korean, with follow-ups. Chats are saved. Needs an Anthropic API key.
-- **Practice > Words**: spelling drill on learned words. Pick the highest lesson you have studied, type the Korean for the English prompt, and press Enter (Enter again or Next for the next word). Spacing does not count against you, and entries with notes accept each listed form: `아기 / 애기` accepts either, `1월 (일월)` accepts `1월` or `일월`, and `평생 (동안)` accepts `평생` or `평생 동안`.
+- **Practice > Words**: spelling drill on everything you learned. Type the Korean for the English prompt, and press Enter (Enter again or Next for the next word). Spacing does not count against you, and entries with notes accept each listed form: `아기 / 애기` accepts either, `1월 (일월)` accepts `1월` or `일월`, and `평생 (동안)` accepts `평생` or `평생 동안`.
 - **Practice > Sentences**: see Sentence mode below.
 - **Practice > Grammar review**: questions on the grammar points you learned, weakest first.
 - **Progress**: your weakest words and grammar points, confidence for everything you learned, and the notes on how you like things explained.
 
 See [SPEC.md](SPEC.md) for the details.
 
+## Common words
+
+`wordlists/common.json` holds NIKL's level A learner words with English meanings from the NIKL Basic Korean Dictionary. Add them to your database after your course words:
+
+```
+.venv/bin/python -m app.common_words
+```
+
+A common word that is already a course word is never added twice. When a spelling matches but the meaning is unclear, the word is held. To decide, write `same` or `different` in the first column of `data/common_review.csv` and run the command again.
+
+The first run on an older database saves a copy as `gongbu.backup.db`.
+
+To rebuild the file (needs `KRDICT_API_KEY`, and uses `JEV_API_KEY` for unclear words): `.venv/bin/python -I scripts/build_common.py wordlists/nikl_learner_words.txt`.
+
+Sources and licenses are in `wordlists/README.md`.
+
 ## Topics
 
-Learn > Words, Practice > Words, Practice > Sentences and Progress have an optional **Topic** box next to the lesson selector. Type a topic in your own words ("food", "days of the week", "getting around town") and press Apply: the AI picks the matching words at or below your selected lesson, so a beginner never gets advanced words. Those pages then use only that topic's words (Sentences use them as focus words and still allow your other learned words for grammar). Each topic and lesson is resolved once (one AI call, a few seconds) and saved; using it again is free. The word picks are not validated. Clear the topic to go back to all words.
+Type a topic in your own words ("food", "days of the week", "getting around town"). **Learn > Words > Topic** shows the matching words and teaches new ones. Practice > Words, Practice > Sentences and Progress have an optional topic box that narrows them to learned topic words. Jev scores each word once per topic (Haiku does it when Jev cannot). The word picks are not validated.
 
 ## Confidence
 
@@ -88,7 +104,7 @@ Progress shows your weakest words (highest fail rate), the words you haven't see
 
 ## Debug panel (for demos)
 
-Tick **Debug** in the menu on Practice > Words or Practice > Sentences to show every learned word in scope with its confidence broken down (accuracy, time decay, answers since last answered right and their decay, streak, half-life), least confident first. After each answer the word just answered is bold with its before and after confidence, and other words' small decay is shown in light red. Highlighted rows are where the next pick comes from: on Words, the 5 least confident words the next word is drawn from; on Sentences, the weak words the next sentence's focus words are drawn from. The setting is remembered per browser.
+Tick **Debug** in the menu on Practice > Words or Practice > Sentences to show every learned word with its confidence broken down (accuracy, time decay, answers since last answered right and their decay, streak, half-life), least confident first. After each answer the word just answered is bold with its before and after confidence, and other words' small decay is shown in light red. Highlighted rows are where the next pick comes from: on Words, the 5 least confident words the next word is drawn from; on Sentences, the weak words the next sentence's focus words are drawn from. The setting is remembered per browser.
 
 ## Sentence mode (AI)
 

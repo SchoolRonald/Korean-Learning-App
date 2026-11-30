@@ -41,13 +41,39 @@ Project-wide decisions, and the reasons for them, are in [DECISIONS.md](DECISION
 - `python -m app.loader <csv>` loads a list into the `words` table (`hangul`, `english`, `lesson`). The "Simple List" files have no header row: Korean, English, and a lesson tag like `Unit1_Lesson25`. The lesson is the last number in the tag, since lessons are numbered across units. Columns can be given by number (no header) or by name (header row). Reloading a file inserts nothing new.
 - Some Korean cells hold notes. Every page accepts each listed form: `아기 / 애기` (either), `1월 (일월)` (numeral or spelled out), `평생 (동안)` (optional extra word), `옛 _____` (blank), `어때?` (punctuation ignored).
 
-### Scope: lesson and topic
+### Picking new words
 
-Learn Words, Learn Grammar, Ask AI, Words, Sentences, Grammar review and Progress share a lesson selector. Learn Words, Words, Sentences and Progress also have a topic box:
+There is no lesson limit setting. A learner picks **new** words in three ways on Learn Words. A learned word counts everywhere, and every Practice page uses everything that was learned (see DECISIONS.md D-014).
 
-- **Up to lesson N**: only words and grammar points from lessons 1 to N. Remembered per browser.
-- **Topic (optional)**: the learner types a topic in their own words ("food", "days of the week") and presses Apply. One AI call picks the matching words at or below lesson N, so a beginner never gets advanced words. The result is saved per (topic, lesson), so using it again is free. The page shows how the AI read the topic, the word count, "picked by AI, not validated", and a Clear button. With a topic, those pages use only that topic's words. A topic does not filter grammar points. API: `POST /api/topics {name, lesson}`; the other endpoints take an optional `topic` id.
-  - The AI copies the chosen lines (`커피 = coffee`) and the server matches them to the list by text, keeping only words really in scope. (Numeric ids were tried first and the AI often wrote the wrong ones.)
+1. **Course**: the HowToStudyKorean lessons in order.
+2. **Common words**: the words learners need most, most frequent first (see Common words).
+3. **Topic**: words about a topic the learner types.
+
+Some code must limit words the learner has **not** learned, such as the spare verbs in conjugation drills. It uses the **course position**: the highest course lesson with a learned word or grammar point, at least 1.
+
+### Common words
+
+- Source: 한국어 학습용 어휘 목록 (National Institute of the Korean Language, 2003), level A, 982 entries. License: 공공누리 type 1, so the source must be shown. The original file is `wordlists/nikl_learner_words.txt`. It is a learner level, not a pure frequency list. Its frequency ranks give the order. A few entries have no rank (mostly place names), and they come last.
+- English meanings come from the NIKL Basic Korean Dictionary (CC BY-SA 2.0 KR). `python -I scripts/build_common.py wordlists/nikl_learner_words.txt` writes `wordlists/common.json` and `wordlists/common_left_out.tsv`. Both are committed. They never hold course words.
+- The build picks the dictionary entry by part of speech, then by the Chinese characters in the list's note, then by the dictionary's beginner grade. Jev picks only when these cannot (at least 0.7, and 0.15 ahead of the next). It leaves out auxiliary verbs (grammar, not new words), words with no dictionary entry, and unclear words. The English follows the course style ("to go", "to be big").
+- **One word, one record.** The `words` table is the only word list. `lesson` is empty for a word that is not in the course, and `common_rank` is set for a common word. So a word on both lists is one row, and it can be learned only once.
+- `python -m app.common_words` matches the common list against the word list. It compares every accepted spelling:
+  - No course word has the spelling: a new word.
+  - The spelling and a meaning agree (the lenient English rules, over all the dictionary meanings): the course word gets the rank.
+  - The spelling matches but no meaning clearly agrees: the entry is **held** and not offered. Both wrong guesses are bad: one teaches a word twice, and the other hides a meaning.
+- Held entries go to `data/common_review.csv`, one row for each course word they might be. The learner writes `same` or `different` in the first column and runs the command again. The file keeps every mark.
+- The command is safe to run again. Loading a course file runs it again too. When a word added as a common word turns out to be a course word, everything learned about it moves to the course word.
+- A database from before this change is rebuilt once. Every id stays the same, and a copy is saved first (`gongbu.backup.db`).
+
+### Topics
+
+- The learner types a topic in their own words ("food", "days of the week"). It works over the whole word list.
+- **Jev** answers one yes/no question for each word ("this word belongs to the topic"), in requests of 200 words. A word is in the topic at 0.7 or more. The best matches come first.
+- Scores are saved in `topic_scores`, so a topic is scored once. Words added later are scored when the topic is next used.
+- When Jev has no key or fails, one Haiku call picks the words instead. It copies the chosen lines (`커피 = coffee`) and the server matches them by text. (Numeric ids were tried first and the AI often wrote the wrong ones.) When both fail, nothing is saved.
+- Jev calls are outside the 500 call cap, so each server run allows 20 new topics through Jev (`GONGBU_TOPIC_CAP`).
+- In a test on 2026-11-29 over 1,030 words and 5 topics, Jev took about 1.3 seconds and $0.0039 a topic. Haiku took 3.5 to 9.6 seconds. At 0.7, Jev kept 199 of Haiku's 204 words and added clear ones that Haiku missed. `python -m scripts.compare_topics --db gongbu.db` repeats the test. It makes paid calls.
+- Words, Sentences and Progress have an optional topic box that narrows them to learned topic words. It is remembered per browser. The page says "picked by AI, not validated" and has a Clear button. A topic does not filter grammar points.
 
 ### Learned words
 
@@ -67,7 +93,7 @@ Confidence estimates the chance (0 to 100%) that the learner can spell a word ri
 
 Grammar points have their own confidence with the same formula. See Learn Grammar.
 
-The Words drill picks the next word at random from the 5 least confident learned words in scope (never the word just answered, unless it is the only one). Unpracticed words are 0%, so newly learned words come up first.
+The Words drill picks the next word at random from the 5 least confident learned words (never the word just answered, unless it is the only one). Unpracticed words are 0%, so newly learned words come up first.
 
 ### AI usage
 
@@ -89,7 +115,7 @@ Every response sends `Cache-Control: no-cache`, so the browser checks with the s
 
 ### Debug panel (Words and Sentences)
 
-For demos: a **Debug** checkbox in the menu (remembered per browser, off by default) shows every learned word in scope, least confident first, with confidence, accuracy, time decay, answers since last right (and that decay), streak and half-life. After each answer the word just answered is bold with its before and after confidence; other words' small decay is light red. Highlighted rows are where the next pick comes from: on Words, the next-word pool; on Sentences, the weak words the next sentence's focus words are drawn from. API: `GET /api/debug?lesson&topic&exclude`.
+For demos: a **Debug** checkbox in the menu (remembered per browser, off by default) shows every learned word, least confident first, with confidence, accuracy, time decay, answers since last right (and that decay), streak and half-life. After each answer the word just answered is bold with its before and after confidence; other words' small decay is light red. Highlighted rows are where the next pick comes from: on Words, the next-word pool; on Sentences, the weak words the next sentence's focus words are drawn from. API: `GET /api/debug?lesson&topic&exclude`.
 
 ### Typing Korean
 
@@ -163,18 +189,29 @@ All letter and keyboard data is in `static/hangul.json`, so it lives in one plac
 
 ### Goal
 
-Introduce new words before they are drilled, so practice only ever uses words the learner has seen. 
+Introduce new words before they are drilled, so practice only ever uses words the learner has seen.
+
+### Choosing words
+
+The page has three tabs.
+
+1. **Course** (the default): a **Continue** card, then every lesson with a progress bar. Continue goes to the lesson of the latest learned course word. When that lesson is complete, it goes to the first unfinished lesson. Any lesson can be started.
+2. **Common words**: a Continue card and groups of 100 by rank, each with a progress bar. A word learned in the course already counts here. The tab shows the NIKL and dictionary sources.
+3. **Topic**: a topic box, then every matching word with ✓ when learned, its course lesson and a "common" mark. **Learn 5 new words** starts a batch.
+
+A lesson, a group and a topic have their own address, so a reload keeps the place. A batch shows a link back.
 
 ### What the page shows
 
-- The next 5 unlearned words in scope, in list order (lesson, then list position).
+- A batch: the next 5 unlearned words of the chosen lesson (list order), group (rank order) or topic (best match first).
+- A course word that is also a common word shows a small "common" mark in the first step.
 - Each batch runs step by step across all 5 words, which spaces out the repetition:
   1. **Type it over** (3 times per word): the word is shown large with its meaning, and the answer box shows it in gray; the learner types over the gray text, monkeytype-style. Typed syllables turn green or red; the syllable still being composed by the input method stays uncolored. A repetition finishes on a match (spacing ignored) after space or Enter.
   2. **Korean to English**: the word is shown; the learner types its meaning.
   3. **Fill the blank** (words of 2 or more syllables): the word is shown with one random syllable missing (`한_`), in gray in the answer box; the learner types the whole word over it (or just the missing syllable). Not colored while typing, so the blank is not given away.
 - A miss in steps 2 or 3 shows the answer and puts the word back at the end of that step. No penalty.
 - **I already know this word** (any step): marks the word learned at once and drops it from the rest of the batch. If the whole batch is skipped, the next batch loads.
-- At the end: "Learned: ...", "Already knew: ...", "Learn 5 more", and a link to practice in Words. When every word in scope is learned, the page says so.
+- At the end: "Learned: ...", "Already knew: ...", "Learn 5 more", a link back and a link to practice. When the lesson, group or topic is done, the page says so.
 
 ### Rules
 
@@ -183,7 +220,7 @@ Introduce new words before they are drilled, so practice only ever uses words th
 
 ### API
 
-`GET /api/learn/batch?lesson&topic`, `POST /api/learn/check {word_id, step: english|cloze, answer, index}`, `POST /api/learn/done {word_id}`.
+`GET /api/learn/map` (the course lessons and common groups with progress), `GET /api/learn/topic?topic` (a topic's words), `GET /api/learn/batch` with one of `lesson`, `common` (a group number) or `topic`, `POST /api/learn/check {word_id, step: english|cloze, answer, index}`, `POST /api/learn/done {word_id}`.
 
 ### Acceptance criteria
 
@@ -224,9 +261,8 @@ Build command: `python -m app.curriculum --lessons 1-25`. It needs `ANTHROPIC_AP
 
 The krdict API: `https://krdict.korean.go.kr/api/search` and `/api/view`, XML responses, 50,000 calls per day, key from https://krdict.korean.go.kr/eng/openApi/openApiRegister. The app calls krdict only from build steps and the verb-class lookup, never on each page load. Verb-class lookups time out after 5 seconds, and after a failure the app stops asking krdict for 10 minutes, so practice never waits on it.
 
-### Learned and in-scope points
+### Learned points
 
-- A point is **in scope** when its lesson is at or below the scope lesson N.
 - A point becomes **learned** when the learner finishes its practice or presses "I already know this". Learned points are stored in the `grammar_learned` table.
 - New points come in curriculum order (lesson, then position in the lesson).
 
@@ -325,9 +361,9 @@ A deterministic engine conjugates verbs and adjectives. It does not need AI for 
 
 `/learn/grammar` opens here. It makes no AI call.
 
-1. The "Up to lesson" selector.
-2. A **Next up** card with the next unlearned point in scope and a Start button. When every point in scope is learned, the card says so.
-3. Every point in scope, grouped by lesson. Each lesson heading shows how many points are learned ("3 of 5 learned"). Each row shows ✓ when learned, the title and the pattern.
+1. Every lesson folds closed, except the one with the next point.
+2. A **Next up** card with the next unlearned point. When every point is learned, the card says so.
+3. Every point, grouped by lesson. Each lesson heading shows how many points are learned ("3 of 5 learned"). Each row shows ✓ when learned, the title and the pattern.
 
 A row opens `/learn/grammar?point=<id>`, learned or not. Progress, Home and Sentences link to points the same way. New points come in curriculum order.
 
@@ -350,14 +386,14 @@ A row opens `/learn/grammar?point=<id>`, learned or not. Progress, Home and Sent
 
 1. **Practice this point** starts 4 practice items. For a point the engine supports: Conjugation, Fill the blank, Transform, Translate. For other points: Fill the blank, Compare (or another type when the point has no related points), Spot the error, Translate.
 2. A miss shows the answer and the reason, and puts the item type back at the end, at most twice per type. "← Back to the lesson" and "Show the lesson" are always there.
-3. After the items, the point is learned. The end screen shows "✓ Learned", **Next point** (the next unlearned point in scope) and **All grammar points**.
+3. After the items, the point is learned. The end screen shows "✓ Learned", **Next point** (the next unlearned point) and **All grammar points**.
 4. **I already know this** marks the point learned at once and shows the same end screen.
 
 No review items appear between lessons. Review is a Practice page.
 
 ### Grammar review (`/practice/grammar`)
 
-- It shows practice items for learned points in scope, weakest point first.
+- It shows practice items for learned points, weakest point first.
 - It picks the next point at random from the 3 least confident learned points, never the point just answered unless it is the only one.
 - Each item comes from a random type that fits the point.
 - Every practice item, here and in Learn Grammar, has a collapsible "Show the lesson" that shows the point's saved lesson.
@@ -374,7 +410,7 @@ No review items appear between lessons. Review is a Practice page.
 
 With Debug on, both pages show:
 
-- Every learned point in scope, least confident first, with the same columns as the word Debug panel.
+- Every learned point, least confident first, with the same columns as the word Debug panel.
 - The learner notes and the records they were made from.
 
 ### Rules
@@ -385,14 +421,14 @@ With Debug on, both pages show:
 
 ### API
 
-- `GET /api/grammar/outline?lesson` returns `next` (the next unlearned point in scope, or null) and `lessons`: each lesson in scope with its learned count and its points. It makes no AI call.
-- `GET /api/grammar/point?id&lesson` returns one point and its saved custom explanations. It writes the following point's lesson in the background. The point has its `practice_plan`, the 4 item types of its practice in order.
-- `GET /api/grammar/explain?point&lesson` returns the point's saved lesson, or writes it.
-- `POST /api/grammar/explain {point, lesson, request}` makes an explanation from a free style request. An empty request makes one from a new angle.
-- `POST /api/grammar/ask {point, lesson, question, explanation_id}` answers a free question about the explanation on screen.
-- `GET /api/grammar/item?point&type&lesson` returns an unseen practice item of that type for the point.
-- `GET /api/grammar/review?lesson&exclude` returns an item for one of the 3 least confident learned points. 404 when there is none.
-- `GET /api/grammar/debug?lesson&exclude` returns every learned point in scope with its confidence parts, the review pool, and the profile.
+- `GET /api/grammar/outline` returns `next` (the next unlearned point, or null) and `lessons`: each lesson with its learned count and its points. It makes no AI call.
+- `GET /api/grammar/point?id` returns one point and its saved custom explanations. It writes the following point's lesson in the background. The point has its `practice_plan`, the 4 item types of its practice in order.
+- `GET /api/grammar/explain?point` returns the point's saved lesson, or writes it.
+- `POST /api/grammar/explain {point, request}` makes an explanation from a free style request. An empty request makes one from a new angle.
+- `POST /api/grammar/ask {point, question, explanation_id}` answers a free question about the explanation on screen.
+- `GET /api/grammar/item?point&type` returns an unseen practice item of that type for the point.
+- `GET /api/grammar/review?exclude` returns an item for one of the 3 least confident learned points. 404 when there is none.
+- `GET /api/grammar/debug?exclude` returns every learned point with its confidence parts, the review pool, and the profile.
 - `POST /api/grammar/answer {item_id, answer, source, shown}` checks an answer, records it in `grammar_attempts`, and returns the verdict, reason, accepted answers, who graded it (`exact`, `jev` or `llm`), and the point's confidence before and after. `shown` is sent with a new point's first practice answer and names the explanation on screen, for the learner profile.
 - `POST /api/grammar/why {item_id, answer}` returns Haiku's verdict and reason for an answer. It records nothing.
 - `POST /api/grammar/done {point}` marks a point learned.
@@ -425,7 +461,7 @@ A learner often has a question that belongs to no single grammar point ("how do 
 
 ### What the page shows
 
-- A question box and the "Up to lesson" selector.
+- A question box.
 - The current chat, oldest question first. Each answer can have example sentences.
 - **Start a new chat**, and a closed list of earlier chats, most recently used first, each named by its first question.
 - The label "AI-written, not validated by a native speaker".
@@ -435,7 +471,7 @@ A learner often has a question that belongs to no single grammar point ("how do 
 
 - Only the Korean language and Korean culture. The model marks each question as on or off topic. For an off-topic question the server shows a fixed refusal and drops what the model wrote. The model makes this choice, so it is not a strict filter.
 - One Sonnet call per question (medium effort), with the shared call limit, log and error messages.
-- The prompt has the lesson number, the learned grammar point titles, the learner notes and the last 6 turns of the chat.
+- The prompt has the course position, the learned grammar point titles, the learner notes and the last 6 turns of the chat.
 - A question has 1 to 500 characters.
 - The server removes example sentences that break the fixed spelling rules.
 - A failed call saves nothing, and the question stays in the box.
@@ -444,7 +480,7 @@ A learner often has a question that belongs to no single grammar point ("how do 
 
 ### API
 
-- `POST /api/ask {chat, question, lesson}` answers and saves. `chat` is null for a new chat. It returns the chat number, the answer and the examples.
+- `POST /api/ask {chat, question}` answers and saves. `chat` is null for a new chat. It returns the chat number, the answer and the examples.
 - `GET /api/ask?chat` returns the chat's messages. 404 for an unknown chat.
 - `GET /api/ask/chats` returns every chat with its first question and number of questions.
 
@@ -474,11 +510,11 @@ Drill the spelling of learned words, weakest first, with feedback precise enough
 
 ### API
 
-`GET /api/next?lesson&topic&exclude`, `POST /api/answer {word_id, answer}`.
+`GET /api/next?topic&exclude`, `POST /api/answer {word_id, answer}`.
 
 ### Acceptance criteria
 
-- Only learned words in scope are asked.
+- Only learned words are asked (with a topic, only its words).
 - 선샹님 for 선생님 says syllable 2's vowel is wrong; 고이 for 고양이 says 양 is missing.
 - 일월 is accepted for "January"; 저 is accepted for 그 "that" but 그 is not accepted for 저 "that (when something is far away)".
 - A wrong answer never raises the word's confidence; a right one never lowers it.
@@ -500,9 +536,9 @@ Practice learned words and learned grammar in context: translate a short English
 
 ### Rules
 
-- Needs at least 5 learned words in scope (and, with a topic, at least one learned topic word), and every grammar point of Lesson 1 learned. Otherwise the page says what is missing and points to Learn Words or Learn Grammar.
-- **Generation** (one AI call): the vocabulary is the learned words at or below the lesson (newest first, up to 2000); 3 focus words are sampled from the 8 weakest (from the topic, if one is set); the 20 most recent sentences are listed to avoid repeats. The AI returns the English, the Korean, and one token per Korean word (form, dictionary form, meaning, matching English words, whether it is a name).
-- **Grammar in generation**: the prompt lists the learned grammar points in scope (id, title, pattern) and says to use only these. One focus point is sampled from the 3 least confident learned points. The AI returns the ids of the points the sentence uses. The server rejects a sentence that lists an unknown or unlearned point, or does not use the focus point. This check trusts the AI's list, so it is labeled unvalidated like the rest of generation.
+- Needs at least 5 learned words (and, with a topic, at least one learned topic word), and every grammar point of Lesson 1 learned. Otherwise the page says what is missing and points to Learn Words or Learn Grammar.
+- **Generation** (one AI call): the vocabulary is the learned words (newest first, up to 2000); 3 focus words are sampled from the 8 weakest (from the topic, if one is set); the 20 most recent sentences are listed to avoid repeats. The AI returns the English, the Korean, and one token per Korean word (form, dictionary form, meaning, matching English words, whether it is a name).
+- **Grammar in generation**: the prompt lists the learned grammar points (id, title, pattern) and says to use only these. One focus point is sampled from the 3 least confident learned points. The AI returns the ids of the points the sentence uses. The server rejects a sentence that lists an unknown or unlearned point, or does not use the focus point. This check trusts the AI's list, so it is labeled unvalidated like the rest of generation.
 - Saved sentences from before this change have no grammar list. They are not served.
 - The server checks the tokens against the list: the list's meaning replaces the AI's; an attached copula is stripped (뭐예요 → 뭐); for a spelling with several entries (저: "I" or "that"), the AI's meaning picks the entry; a list word can never be called a name. A sentence is rejected if it uses no learned word, more than 2 unlearned words (names do not count), no topic word (with a topic), or repeats a saved sentence.
 - **Caching**: sentences are saved. A saved sentence not yet attempted is served first; while the learner answers, the next one is generated in the background, so "New sentence" is usually instant. If generation fails, the least recently practiced saved sentence is reused. "New word" flags are recomputed each time, so hints disappear as words are learned.
@@ -515,7 +551,7 @@ Practice learned words and learned grammar in context: translate a short English
 
 ### API
 
-- `GET /api/sentence?lesson&topic&exclude`
+- `GET /api/sentence?topic&exclude`
 - `POST /api/sentence/answer {sentence_id, answer}` returns the verdict, reason, reference, who graded it, and the verdicts per learned word (`words`) and per grammar point (`grammar`).
 - `POST /api/sentence/why {sentence_id, answer}` returns Haiku's verdict and reason. It records nothing.
 
@@ -537,11 +573,11 @@ Show at a glance how far the learner is through the course, whether they are kee
 
 ### What the page shows
 
-The page has an "Up to lesson" selector, shared with the other pages, and no topic box. Progress, the next steps and mistakes cover the lessons up to the selected one. Activity, the streak and the daily goal cover the whole course, because they measure the habit, not the scope.
+The page covers everything. It has no lesson selector and no topic box. The words tile also shows the course and common counts when common words are loaded.
 
 1. **Summary tiles**:
-   - words learned, out of the words in scope
-   - grammar points learned, out of the points in scope
+   - words learned, out of all words
+   - grammar points learned, out of all points
    - lessons complete: a lesson is complete when every word and grammar point in it is learned
    - average confidence of learned words
    - average confidence of learned grammar points ("—" when nothing is learned)
@@ -566,7 +602,7 @@ The page has an "Up to lesson" selector, shared with the other pages, and no top
    - The shade shows the day's answers against the daily goal: none, under a quarter, under half, under the goal, goal met.
    - Today has an outline. Hovering a day shows its answers and items learned.
 6. **Learned over time**:
-   - a line chart of the running totals of learned words and grammar points in scope, one point per day from the first day anything was learned to today
+   - a line chart of the running totals of learned words and grammar points, one point per day from the first day anything was learned to today
    - It has a legend and end labels. Hovering shows a crosshair with both values for that day.
 7. **Confidence breakdown**:
    - one stacked bar for learned words and one for learned grammar points
@@ -583,7 +619,7 @@ Days are the learner's local days. The page sends the browser's time zone offset
 
 ### API
 
-- `GET /api/dashboard?lesson&tz` returns `today`, `tiles`, `confidence`, `lessons`, `learned_over_time`, `activity`, `streak`, `goal`, `next` and `mistakes`. `tz` is `getTimezoneOffset()` in minutes, from −840 to 840.
+- `GET /api/dashboard?tz` returns `today`, `tiles`, `confidence`, `lessons`, `learned_over_time`, `activity`, `streak`, `goal`, `next` and `mistakes`. `tz` is `getTimezoneOffset()` in minutes, from −840 to 840.
 - `POST /api/dashboard/goal {target}` saves the daily goal. A target outside 1 to 500 returns 422.
 
 ### Acceptance criteria
@@ -599,7 +635,7 @@ Days are the learner's local days. The page sends the browser's time zone offset
 
 ### Goal
 
-Show progress for words and grammar in the current scope and explain how confidence works.
+Show progress for words and grammar, and explain how confidence works.
 
 ### What the page shows
 
@@ -613,13 +649,13 @@ Show progress for words and grammar in the current scope and explain how confide
 
 ### API
 
-`GET /api/stats?lesson&topic` returns the word numbers, `grammar` (total, learned, average confidence, weakest, all learned points) and `notes`.
+`GET /api/stats?topic` returns the word numbers, `lists` (learned and total for the course and the common words), `grammar` (total, learned, average confidence, weakest, all learned points) and `notes`. A word on both lists counts in both, and once in the total.
 
 ### Acceptance criteria
 
-- Counts and lists cover only words in scope; lists cover only learned words.
+- With a topic, word counts and lists cover only its words. Lists cover only learned words.
 - A word with no misses never appears under Weakest words.
-- Grammar counts and lists cover only points in scope.
+- Grammar counts and lists cover all points.
 
 ## Out of scope (whole app)
 
