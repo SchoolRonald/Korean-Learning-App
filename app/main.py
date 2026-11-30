@@ -19,6 +19,7 @@ from app.scheduler import TOP_K, next_word, pick_pool
 from app.sentences import FOCUS_COUNT, NotReady, explain_sentence, focus_pool, get_sentence, grade_sentence, prefetch
 from app.stats import summary
 from app.topics import TopicError, past_topics, ranked_ids, resolve, topic_word_ids
+from app.word_types import add_types
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
@@ -268,9 +269,9 @@ def api_learn_batch(lesson: int | None = None, topic: int | None = None):
     if (lesson is None) == (topic is None):
         raise HTTPException(400, "Choose a lesson or a topic.")
     if topic is None:
-        return batch(db(), lesson=lesson)
+        return add_types(db(), batch(db(), lesson=lesson))
     scope_ids(topic)
-    return batch(db(), ids=ranked_ids(db(), topic))
+    return add_types(db(), batch(db(), ids=ranked_ids(db(), topic)))
 
 
 @app.post("/api/learn/check")

@@ -104,6 +104,13 @@ CREATE TABLE IF NOT EXISTS verb_classes (
     created_at TEXT NOT NULL,
     PRIMARY KEY (hangul, english)
 );
+CREATE TABLE IF NOT EXISTS word_types (
+    hangul TEXT NOT NULL,
+    english TEXT NOT NULL,
+    type TEXT,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (hangul, english)
+);
 CREATE TABLE IF NOT EXISTS learner_records (
     id INTEGER PRIMARY KEY,
     kind TEXT NOT NULL,

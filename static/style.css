@@ -267,7 +267,7 @@ td.num, th.num { text-align: right; }
 .tab.on { background: var(--c-dbe7f5); border-color: var(--c-0b6e99); font-weight: bold; }
 .examples li { margin-bottom: 0.75rem; }
 .korean { font-size: 1.25rem; }
-.korean mark { background: var(--c-ffe58f); padding: 0 0.1rem; border-radius: 2px; }
+.korean mark { background: var(--c-ffe58f); color: inherit; padding: 0 0.1rem; border-radius: 2px; }
 .korean-cell { font-size: 1.05rem; }
 .english { color: var(--c-333); }
 .parts { font-size: 0.85rem; margin: 0.15rem 0; }

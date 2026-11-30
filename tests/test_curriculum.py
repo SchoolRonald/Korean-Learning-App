@@ -34,7 +34,7 @@ def view_xml(code, word, pos, english="eun"):
 def test_parse_search():
     results = krdict.parse_search(SEARCH_XML)
     assert [r["target_code"] for r in results] == ["2", "1", "3"]
-    assert results[0] == {"target_code": "2", "word": "이", "pos": "조사", "sup_no": 2}
+    assert results[0] == {"target_code": "2", "word": "이", "pos": "조사", "sup_no": 2, "english": []}
 
 
 def test_parse_view_keeps_sentence_and_phrase_examples():

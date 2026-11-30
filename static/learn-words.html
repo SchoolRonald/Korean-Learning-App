@@ -41,6 +41,7 @@
   <div id="target"></div>
   <div id="target-roman"></div>
   <p id="meaning"></p>
+  <p class="muted" id="word-type"></p>
   <ol id="reps-done" class="reps"></ol>
   <div class="rep-row">
     <span class="rep-number" id="rep-number" hidden></span>
@@ -122,6 +123,7 @@ function resumeBatch(fresh) {
     const byId = new Map(saved.words.map((w) => [w.id, w]));
     const items = saved.queue.filter((item) => byId.has(item.id) && !(item.done >= REPS))
       .map((item) => ({ word: byId.get(item.id), done: item.done }));
+    for (const w of saved.words) w.type = fresh.find((f) => f.id === w.id).type;
     words = saved.words;
     known = saved.known;
     phase = saved.phase;
@@ -183,6 +185,7 @@ function showItem() {
   $("next").hidden = true;
   $("known").hidden = false;
   $("result").replaceChildren();
+  $("word-type").textContent = phase === "type" && w.type ? `Word type: ${w.type}` : "";
   const left = `${queue.length} left in this step`;
   if (phase === "type") {
     $("step").textContent = `Step 1 of 5: type the word ${REPS} times, with space or Enter after each. ${left}.`;
@@ -423,6 +426,7 @@ function showFinished(learned) {
   $("target").replaceChildren();
   $("target-roman").replaceChildren();
   $("meaning").textContent = "";
+  $("word-type").textContent = "";
   $("typebox").hidden = true;
   $("next").hidden = true;
   $("known").hidden = true;

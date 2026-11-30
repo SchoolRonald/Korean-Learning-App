@@ -45,6 +45,7 @@ def parse_search(xml_text):
             "word": _text(item, "word"),
             "pos": _text(item, "pos"),
             "sup_no": int(_text(item, "sup_no") or 0),
+            "english": [t for t in (_text(s, "trans_word") for s in item.findall("sense/translation")) if t],
         }
         for item in _parse(xml_text).iter("item")
     ]
