@@ -31,7 +31,7 @@ def add_word(hangul, english, lesson=1, learned=True):
 
 
 def conj_item(client, point="past-tense"):
-    r = client.get(f"/api/grammar/item?point={point}&type=conjugate&lesson=25")
+    r = client.get(f"/api/grammar/item?point={point}&type=conjugate")
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -76,14 +76,14 @@ def test_learned_verbs_with_known_classes_come_first(client, ai):
 
 
 def test_practice_plan_starts_with_conjugation_for_conjugation_points(client):
-    point = client.get("/api/grammar/point?id=past-tense&lesson=25").json()["point"]
+    point = client.get("/api/grammar/point?id=past-tense").json()["point"]
     assert point["practice_plan"] == ["conjugate", "fill", "transform", "translate"]
-    other = client.get("/api/grammar/point?id=particle-eseo&lesson=25").json()["point"]
+    other = client.get("/api/grammar/point?id=particle-eseo").json()["point"]
     assert other["practice_plan"] == ["fill", "compare", "spot", "translate"]
 
 
 def test_conjugate_falls_back_for_points_without_engine_support(client, ai):
-    r = client.get("/api/grammar/item?point=particle-eseo&type=conjugate&lesson=25").json()
+    r = client.get("/api/grammar/item?point=particle-eseo&type=conjugate").json()
     assert r["type"] != "conjugate"
 
 
@@ -156,11 +156,11 @@ def test_transform_items_are_cleaned():
 
 
 def test_prefetch_writes_only_when_no_items_are_left(client, ai):
-    practice.prefetch_items(main.db(), "particle-eseo", 25)
+    practice.prefetch_items(main.db(), "particle-eseo")
     assert [c[0] for c in ai.calls] == ["grammar-items", "grammar-check"]
     for row in main.db().execute("SELECT id FROM grammar_items WHERE type = 'translate'").fetchall():
         main.db().execute("INSERT INTO grammar_attempts (point_id, item_id, source, answer, verdict, correct, ts) "
                           "VALUES ('particle-eseo', ?, 'practice', 'x', 'correct', 1, 'now')", (row[0],))
     main.db().commit()
-    practice.prefetch_items(main.db(), "particle-eseo", 25)
+    practice.prefetch_items(main.db(), "particle-eseo")
     assert len(ai.calls) == 2

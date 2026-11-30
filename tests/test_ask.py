@@ -36,7 +36,7 @@ def client(tmp_path, monkeypatch):
 
 
 def send(client, question, chat=None):
-    return client.post("/api/ask", json={"chat": chat, "question": question, "lesson": 3})
+    return client.post("/api/ask", json={"chat": chat, "question": question})
 
 
 def test_a_new_question_starts_a_chat_and_saves_it(client, ai):
@@ -80,7 +80,7 @@ def test_prompt_has_lesson_learned_grammar_and_notes(client, ai):
     client.post("/api/grammar/profile", json={"add": "Use food examples"})
     send(client, "Why?")
     prompt = ai.prompts[0]
-    assert "up to lesson 3" in prompt and FIRST["title"] in prompt and "Use food examples" in prompt
+    assert "has reached lesson 1" in prompt and FIRST["title"] in prompt and "Use food examples" in prompt
 
 
 def test_off_topic_question_gets_the_fixed_refusal(client, ai):

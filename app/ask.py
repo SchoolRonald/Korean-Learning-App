@@ -3,6 +3,7 @@ import json
 from app import grammar, profile
 from app.checker import korean_problems
 from app.drill import now_iso
+from app.learn import course_position
 from app.llm import TEACHING_MODEL, LLMError, call_json
 
 MAX_QUESTION = 500
@@ -48,11 +49,11 @@ def chats(conn):
     return [{"chat": r["chat_id"], "title": r["title"], "questions": r["questions"]} for r in rows]
 
 
-def build_prompt(conn, question, lesson, earlier):
+def build_prompt(conn, question, earlier):
     learned = grammar.learned_points(conn)
     known = [p["title"] for p in grammar.points() if p["id"] in learned]
     lines = [
-        f"The learner studies HowToStudyKorean, up to lesson {lesson}.",
+        f"The learner studies HowToStudyKorean and has reached lesson {course_position(conn)}.",
         "Grammar the learner already knows: " + (", ".join(known) or "(none yet)"),
         profile.prompt_note(conn),
     ]
@@ -74,12 +75,12 @@ def clean_examples(raw):
     return examples
 
 
-def ask(conn, question, lesson, chat_id=None):
+def ask(conn, question, chat_id=None):
     question = question.strip()
     if not question or len(question) > MAX_QUESTION:
         raise AskError(f"Ask a question of 1 to {MAX_QUESTION} characters.")
     earlier = messages(conn, chat_id) if chat_id is not None else []
-    data = call_json("ask", SYSTEM, build_prompt(conn, question, lesson, earlier), SCHEMA, max_tokens=3000,
+    data = call_json("ask", SYSTEM, build_prompt(conn, question, earlier), SCHEMA, max_tokens=3000,
                      effort="medium", model=TEACHING_MODEL)
     if data.get("on_topic") is False:
         stored = {"answer": REFUSAL, "examples": []}

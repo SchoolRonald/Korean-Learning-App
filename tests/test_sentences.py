@@ -97,7 +97,7 @@ def word_id(conn, hangul):
 
 def test_generate_stores_tokens_and_learned_word_ids(conn, fake):
     client = fake(sentence_json(english_text=["I", "water", "drink"]))
-    s = get_sentence(conn, 1)
+    s = get_sentence(conn)
     assert s["source"] == "new" and s["english"] == "I drink water."
     row = conn.execute("SELECT korean_ref, word_ids FROM sentences WHERE id = ?", (s["id"],)).fetchone()
     assert row[0] == "저는 물을 마셔요."
@@ -109,7 +109,7 @@ def test_generate_stores_tokens_and_learned_word_ids(conn, fake):
     assert s["tokens"][1]["english_text"] == "water"
     request = client.requests[0]
     assert request["model"] == "claude-haiku-5-5"
-    assert "학교" not in request["messages"][0]["content"]  # lesson 2 word not offered
+    assert "학교 = school" in request["messages"][0]["content"]  # every learned word is offered
 
 
 def test_same_spelling_picks_meaning_from_model(conn, fake):
@@ -122,14 +122,14 @@ def test_same_spelling_picks_meaning_from_model(conn, fake):
         {"korean": "물이에요", "base": "물", "english": "water", "english_text": "water"},
     ]}
     fake(json.dumps(reply))
-    s = get_sentence(conn, 1)
+    s = get_sentence(conn)
     assert s["tokens"][0]["english"] == "that (when something is far away)"
 
 
 def test_unlearned_words_not_offered(conn, fake):
     conn.execute("DELETE FROM learned WHERE word_id = ?", (word_id(conn, "책"),))
     client = fake(sentence_json())
-    get_sentence(conn, 1)
+    get_sentence(conn)
     assert "책 = book" not in client.requests[0]["messages"][0]["content"]
 
 
@@ -137,14 +137,14 @@ def test_too_many_new_words_rejected(conn, fake):
     # 물 is learned; 저, 커피, 고양이 and 주다 are not: 4 new words.
     fake(sentence_json("I give the cat water and coffee.", "저는 물과 커피를 고양이에게 줘요.", ["저", "물", "커피", "고양이", "주다"]))
     with pytest.raises(llm.LLMError, match="too many words"):
-        get_sentence(conn, 1)
+        get_sentence(conn)
 
 
 def test_tokens_that_do_not_spell_the_sentence_are_dropped(conn, fake):
     reply = json.loads(sentence_json())
     reply["tokens"][2]["korean"] = "먹어요"
     fake(json.dumps(reply))
-    s = get_sentence(conn, 1)
+    s = get_sentence(conn)
     assert s["tokens"] is None  # no hints, but the sentence is still usable
     assert conn.execute("SELECT tokens FROM sentences").fetchone()[0] is None
 
@@ -152,10 +152,10 @@ def test_tokens_that_do_not_spell_the_sentence_are_dropped(conn, fake):
 def test_new_flags_follow_learning(conn, fake):
     conn.execute("INSERT INTO words (hangul, english, lesson) VALUES ('커피', 'coffee', 1)")
     fake(sentence_json("I drink coffee.", "커피를 마셔요.", ["커피", "마시다"]))
-    first = get_sentence(conn, 1)
+    first = get_sentence(conn)
     assert [t["new"] for t in first["tokens"]] == [True, False]
     mark_learned(conn, word_id(conn, "커피"))
-    again = get_sentence(conn, 1)
+    again = get_sentence(conn)
     assert again["id"] == first["id"] and [t["new"] for t in again["tokens"]] == [False, False]
 
 
@@ -166,9 +166,9 @@ def test_old_sentence_without_tokens_needs_all_words_learned(conn, fake):
         ("Coffee.", "커피요.", json.dumps([word_id(conn, "커피")]), "2026-10-01"),
     )
     fake(sentence_json())
-    assert get_sentence(conn, 1)["source"] == "new"  # the old sentence is skipped
+    assert get_sentence(conn)["source"] == "new"  # the old sentence is skipped
     mark_learned(conn, word_id(conn, "커피"))
-    assert get_sentence(conn, 1)["english"] == "Coffee."
+    assert get_sentence(conn)["english"] == "Coffee."
 
 
 def test_migration_adds_tokens_column(tmp_path):
@@ -186,14 +186,14 @@ def test_migration_adds_tokens_column(tmp_path):
 def test_needs_enough_learned_words(conn, monkeypatch):
     monkeypatch.setattr(sentences, "MIN_LEARNED", 5)
     with pytest.raises(sentences.NotReady, match="Learn at least 5 words"):
-        get_sentence(conn, 1)
+        get_sentence(conn)
 
 
 def test_generate_matches_annotated_entries(conn, fake):
     conn.execute("INSERT INTO words (hangul, english, lesson) VALUES ('냄새 (나다)', 'smell', 1)")
     mark_learned(conn, word_id(conn, "냄새 (나다)"))
     fake(sentence_json("It smells.", "냄새가 나요.", ["냄새", "나다"]))
-    s = get_sentence(conn, 1)
+    s = get_sentence(conn)
     ids = json.loads(conn.execute("SELECT word_ids FROM sentences WHERE id = ?", (s["id"],)).fetchone()[0])
     assert ids == [word_id(conn, "냄새 (나다)")]
 
@@ -201,40 +201,30 @@ def test_generate_matches_annotated_entries(conn, fake):
 def test_generate_rejects_sentence_with_no_known_words(conn, fake):
     fake(sentence_json("I like coffee.", "커피를 좋아해요.", ["커피", "좋아하다"]))
     with pytest.raises(llm.LLMError, match="unusable"):
-        get_sentence(conn, 1)
+        get_sentence(conn)
 
 
 def test_cached_unattempted_sentence_is_reused(conn, fake):
     client = fake(sentence_json())
-    first = get_sentence(conn, 1)
-    second = get_sentence(conn, 1)
+    first = get_sentence(conn)
+    second = get_sentence(conn)
     assert (second["id"], second["source"], second["reference"]) == (first["id"], "cache", "저는 물을 마셔요.")
     assert second["tokens"] == first["tokens"]
     assert len(client.requests) == 1
 
 
-def test_cached_sentence_needs_all_words_in_lesson(conn, fake):
-    conn.execute(
-        "INSERT INTO sentences (english, korean_ref, word_ids, created_at, grammar) VALUES (?, ?, ?, ?, '[]')",
-        ("I go to school.", "학교에 가요.", json.dumps([word_id(conn, "학교")]), "2026-10-01"),
-    )
-    fake(sentence_json())
-    assert get_sentence(conn, 1)["source"] == "new"
-    assert get_sentence(conn, 2)["english"] == "I go to school."
-
-
 def test_falls_back_to_cache_when_llm_fails(conn, fake):
     fake(sentence_json(), anthropic.AnthropicError("boom"))
-    first = get_sentence(conn, 1)
+    first = get_sentence(conn)
     grade_sentence(conn, first["id"], "저는 물을 마셔요")
-    s = get_sentence(conn, 1)
+    s = get_sentence(conn)
     assert s["id"] == first["id"] and "Reusing a saved sentence" in s["note"]
 
 
 def test_llm_failure_with_empty_cache_raises(conn, fake):
     fake(anthropic.AnthropicError("no key"))
     with pytest.raises(llm.LLMError, match="LLM unavailable"):
-        get_sentence(conn, 1)
+        get_sentence(conn)
 
 
 def test_missing_api_key_is_friendly_error(conn, fake, monkeypatch):
@@ -242,12 +232,12 @@ def test_missing_api_key_is_friendly_error(conn, fake, monkeypatch):
     monkeypatch.setattr(llm, "_client", None)
     monkeypatch.setattr(llm.anthropic, "Anthropic", lambda: no_key)
     with pytest.raises(llm.LLMError, match="ANTHROPIC_API_KEY"):
-        get_sentence(conn, 1)
+        get_sentence(conn)
 
 
 def test_exact_match_skips_llm(conn, fake):
     client = fake(sentence_json())
-    s = get_sentence(conn, 1)
+    s = get_sentence(conn)
     r = grade_sentence(conn, s["id"], "저는  물을 마셔요")
     assert (r["verdict"], r["graded_by"]) == ("correct", "exact")
     assert len(client.requests) == 1
@@ -256,7 +246,7 @@ def test_exact_match_skips_llm(conn, fake):
 
 def test_llm_grade_recorded(conn, fake):
     fake(sentence_json(), verdict_json("almost", "Particle 을 is missing."))
-    s = get_sentence(conn, 1)
+    s = get_sentence(conn)
     r = grade_sentence(conn, s["id"], "저는 물 마셔요")
     assert {k: r[k] for k in ("verdict", "reason", "reference", "graded_by")} == {
         "verdict": "almost", "reason": "Particle 을 is missing.", "reference": "저는 물을 마셔요.", "graded_by": "llm"}
@@ -273,7 +263,7 @@ def test_llm_grade_recorded(conn, fake):
 ])
 def test_bad_grader_output_is_ungraded_and_not_recorded(conn, fake, reply):
     fake(sentence_json(), reply)
-    s = get_sentence(conn, 1)
+    s = get_sentence(conn)
     r = grade_sentence(conn, s["id"], "물")
     assert r["verdict"] == "ungraded" and r["graded_by"] is None and "reference" not in r
     assert conn.execute("SELECT count(*) FROM attempts").fetchone()[0] == 0
@@ -281,23 +271,23 @@ def test_bad_grader_output_is_ungraded_and_not_recorded(conn, fake, reply):
 
 def test_prefetch_tops_up_to_two_waiting(conn, fake):
     client = fake(sentence_json(), sentence_json("I read a book.", "책을 읽어요.", ["책", "읽다"]))
-    prefetch(conn, 1)
-    prefetch(conn, 1)
-    prefetch(conn, 1)  # already two waiting, no call
+    prefetch(conn)
+    prefetch(conn)
+    prefetch(conn)  # already two waiting, no call
     assert len(client.requests) == 2
     assert conn.execute("SELECT count(*) FROM sentences").fetchone()[0] == 2
 
 
 def test_prefetch_swallows_llm_errors(conn, fake):
     fake(anthropic.AnthropicError("down"))
-    prefetch(conn, 1)
+    prefetch(conn)
     assert conn.execute("SELECT count(*) FROM sentences").fetchone()[0] == 0
 
 
 def test_call_cap(conn, fake, monkeypatch):
     monkeypatch.setattr(llm, "CALL_CAP", 1)
     client = fake(sentence_json())
-    s = get_sentence(conn, 1)
+    s = get_sentence(conn)
     r = grade_sentence(conn, s["id"], "물")
     assert r["verdict"] == "ungraded" and "limit" in r["reason"]
     assert len(client.requests) == 1
@@ -305,7 +295,7 @@ def test_call_cap(conn, fake, monkeypatch):
 
 def test_usage_is_counted(conn, fake):
     fake(sentence_json())
-    get_sentence(conn, 1)
+    get_sentence(conn)
     assert llm.usage == {"calls": 1, "input_tokens": 100, "output_tokens": 20}
 
 
@@ -313,30 +303,30 @@ def test_focus_pool_prefers_highest_fail_rate(conn):
     record_word_attempt(conn, word_id(conn, "책"), "x", False)
     record_word_attempt(conn, word_id(conn, "물"), "x", False)
     record_word_attempt(conn, word_id(conn, "물"), "물", True)
-    pool = [p[1] for p in focus_pool(conn, 1)]
-    assert pool[:2] == ["책", "물"] and len(pool) == 3  # only 3 words at lesson 1
+    pool = [p[1] for p in focus_pool(conn)]
+    assert pool[:2] == ["책", "물"] and len(pool) == 4
 
 
 def test_focus_words_sampled_from_pool(conn, monkeypatch):
     pool = [(i, f"단어{i}", f"w{i}") for i in range(8)]
-    monkeypatch.setattr(sentences, "focus_pool", lambda conn, max_lesson, topic_ids=None: pool)
-    picks = {tuple(sorted(focus_words(conn, 1, random.Random(seed)))) for seed in range(20)}
+    monkeypatch.setattr(sentences, "focus_pool", lambda conn, topic_ids=None: pool)
+    picks = {tuple(sorted(focus_words(conn, random.Random(seed)))) for seed in range(20)}
     assert all(len(p) == 3 and set(p) <= set(pool) for p in picks)
     assert len(picks) > 1  # not the same three every time
 
 
 def test_prompt_lists_earlier_sentences(conn, fake):
     client = fake(sentence_json(), sentence_json("I read a book.", "책을 읽어요.", ["책", "읽다"]))
-    get_sentence(conn, 1)
-    prefetch(conn, 1)
+    get_sentence(conn)
+    prefetch(conn)
     assert "earlier sentences" not in client.requests[0]["messages"][0]["content"]
     assert "- I drink water." in client.requests[1]["messages"][0]["content"]
 
 
 def test_duplicate_sentence_not_saved(conn, fake):
     fake(sentence_json(), sentence_json(english="i drink water."))
-    get_sentence(conn, 1)
-    prefetch(conn, 1)  # model repeats itself; logged and skipped
+    get_sentence(conn)
+    prefetch(conn)  # model repeats itself; logged and skipped
     assert conn.execute("SELECT count(*) FROM sentences").fetchone()[0] == 1
 
 
@@ -354,25 +344,25 @@ def test_api_sentence_flow(client, fake, conn):
         verdict_json("incorrect", "Wrong verb."),
         sentence_json("Water.", "물이에요.", ["물"]),  # prefetch after the second request
     )
-    s = client.get("/api/sentence", params={"lesson": 1}).json()
+    s = client.get("/api/sentence", params={}).json()
     assert s["reference"] == "저는 물을 마셔요." and s["llm"] == {"calls": 1, "cap": llm.CALL_CAP}
     # The response also queued a background prefetch of the next sentence.
     assert conn.execute("SELECT count(*) FROM sentences").fetchone()[0] == 2
     r = client.post("/api/sentence/answer", json={"sentence_id": s["id"], "answer": "물을 먹어요"}).json()
     assert r["verdict"] == "incorrect" and r["graded_by"] == "llm"
-    nxt = client.get("/api/sentence", params={"lesson": 1, "exclude": s["id"]}).json()
+    nxt = client.get("/api/sentence", params={"exclude": s["id"]}).json()
     assert (nxt["english"], nxt["source"]) == ("I read a book.", "cache")
 
 
 def test_api_sentence_llm_error_is_503(client, fake):
     fake(anthropic.AnthropicError("no key"))
-    res = client.get("/api/sentence", params={"lesson": 1})
+    res = client.get("/api/sentence", params={})
     assert res.status_code == 503 and "LLM unavailable" in res.json()["detail"]
 
 
 def test_api_sentence_not_ready_is_404(client, monkeypatch):
     monkeypatch.setattr(sentences, "MIN_LEARNED", 50)
-    res = client.get("/api/sentence", params={"lesson": 1})
+    res = client.get("/api/sentence", params={})
     assert res.status_code == 404 and "Learn > Words" in res.json()["detail"]
 
 
@@ -407,7 +397,7 @@ def test_either_demonstrative_is_correct_without_llm(conn, fake):
                      [("저", "that (when something is far away)"), ("남자", "man")])
     conn.execute("INSERT OR IGNORE INTO learned (word_id, learned_at) SELECT id, '2026-10-01' FROM words")
     client = fake(sentence_json("That man drinks water.", "저 남자는 물을 마셔요.", ["저", "남자", "물", "마시다"]))
-    s = get_sentence(conn, 1)
+    s = get_sentence(conn)
     r = grade_sentence(conn, s["id"], "그 남자는 물을 마셔요")
     assert (r["verdict"], r["graded_by"]) == ("correct", "exact") and "그 and 저" in r["reason"]
     assert len(client.requests) == 1  # generation only, no grading call
@@ -415,7 +405,7 @@ def test_either_demonstrative_is_correct_without_llm(conn, fake):
 
 def test_grader_told_both_demonstratives_are_fine(conn, fake):
     client = fake(sentence_json(), verdict_json())
-    s = get_sentence(conn, 1)
+    s = get_sentence(conn)
     grade_sentence(conn, s["id"], "물")
     assert "그, 거기" in client.requests[1]["system"] and "accept either" in client.requests[1]["system"]
 
@@ -432,7 +422,7 @@ def test_name_is_not_a_new_word(conn, fake):
         ("물을", "물", "water", "water", False),
         ("마셔요", "마시다", "to drink", "drinks", False),
     ]))
-    s = get_sentence(conn, 1)
+    s = get_sentence(conn)
     minho = s["tokens"][0]
     assert (minho["name"], minho["new"], minho["english"], minho["word_id"]) == (True, False, "Minho", None)
     # Names never become vocabulary: no word, no stats.
@@ -449,7 +439,7 @@ def test_names_do_not_count_toward_new_word_limit(conn, fake):
         ("줘요", "주다", "to give", "give", False),
     ], english="I give Minho water and coffee.", korean="저는 민호에게 물과 커피를 줘요."))
     with pytest.raises(llm.LLMError, match="too many words"):
-        get_sentence(conn, 1)  # 저, 커피, 주다 are 3 new words; the name is not counted
+        get_sentence(conn)  # 저, 커피, 주다 are 3 new words; the name is not counted
     conn.execute("INSERT INTO words (hangul, english, lesson) VALUES ('주다', 'to give', 1)")
     mark_learned(conn, word_id(conn, "주다"))
     fake(name_reply([
@@ -459,7 +449,7 @@ def test_names_do_not_count_toward_new_word_limit(conn, fake):
         ("커피를", "커피", "coffee", "coffee", False),
         ("줘요", "주다", "to give", "give", False),
     ], english="I give Minho water and coffee.", korean="저는 민호에게 물과 커피를 줘요."))
-    s = get_sentence(conn, 1)
+    s = get_sentence(conn)
     assert [t["korean"] for t in s["tokens"] if t["new"]] == ["저는", "커피를"]
 
 
@@ -468,7 +458,7 @@ def test_list_word_cannot_be_called_a_name(conn, fake):
         ("물을", "물", "water", "water", True),  # model wrongly says name
         ("마셔요", "마시다", "to drink", "drink", False),
     ], english="I drink water.", korean="물을 마셔요."))
-    s = get_sentence(conn, 1)
+    s = get_sentence(conn)
     assert s["tokens"][0]["name"] is False and s["tokens"][0]["english"] == "water"
 
 
@@ -479,7 +469,7 @@ def test_tokens_saved_before_names_existed(conn, fake):
          json.dumps([{"korean": "물이에요", "base": "물", "english": "water", "english_text": "Water", "word_id": word_id(conn, "물")}]),
          "2026-10-01"),
     )
-    s = get_sentence(conn, 1)
+    s = get_sentence(conn)
     assert s["tokens"][0]["name"] is False and s["tokens"][0]["new"] is False
 
 
@@ -489,7 +479,7 @@ def test_copula_stripped_from_base(conn, fake):
         ("물이", "물", "water", "water", False),
         ("뭐예요", "뭐예요", "what is", "What is", False),
     ], english="What is water?", korean="물이 뭐예요?"))
-    s = get_sentence(conn, 22)
+    s = get_sentence(conn)
     what = s["tokens"][1]
     # Matched to the list's 뭐 (unlearned, so new), with the list's meaning.
     assert (what["base"], what["english"], what["english_text"], what["new"]) == ("뭐", "what", "What", True)
@@ -500,7 +490,7 @@ def test_copula_stripped_when_word_not_in_list(conn, fake):
         ("물이", "물", "water", "water", False),
         ("뭐예요", "뭐예요", "what is", "What is", False),
     ], english="What is water?", korean="물이 뭐예요?"))
-    what = get_sentence(conn, 1)["tokens"][1]
+    what = get_sentence(conn)["tokens"][1]
     assert (what["base"], what["english"], what["word_id"]) == ("뭐", "what", None)
 
 
@@ -508,4 +498,4 @@ def test_word_ending_like_copula_kept_when_in_list(conn, fake):
     conn.execute("INSERT INTO words (hangul, english, lesson) VALUES ('아니에요', 'no (polite)', 1)")
     mark_learned(conn, word_id(conn, "아니에요"))
     fake(name_reply([("아니에요", "아니에요", "no", "No", False)], english="No.", korean="아니에요."))
-    assert get_sentence(conn, 1)["tokens"][0]["base"] == "아니에요"
+    assert get_sentence(conn)["tokens"][0]["base"] == "아니에요"

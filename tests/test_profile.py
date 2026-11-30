@@ -30,7 +30,7 @@ POINT = grammar.points()[0]["id"]
 
 
 def explain_like(client, request):
-    return client.post("/api/grammar/explain", json={"point": POINT, "lesson": 1, "request": request})
+    return client.post("/api/grammar/explain", json={"point": POINT, "request": request})
 
 
 def test_requests_become_notes_after_three_records(client, monkeypatch):
@@ -39,7 +39,7 @@ def test_requests_become_notes_after_three_records(client, monkeypatch):
     explain_like(client, "with food examples")
     explain_like(client, "with food")
     assert ai.prompts == []
-    client.post("/api/grammar/explain", json={"point": POINT, "lesson": 1})
+    client.post("/api/grammar/explain", json={"point": POINT})
     assert len(ai.prompts) == 1 and "with food examples" in ai.prompts[0]
     assert [n["text"] for n in client.get("/api/grammar/profile").json()["notes"]] == ["Use food examples"]
 
@@ -48,7 +48,7 @@ def test_notes_go_into_new_lesson_prompts(client, monkeypatch):
     lesson_ai = LessonAI()
     monkeypatch.setattr(grammar, "call_json", lesson_ai)
     client.post("/api/grammar/profile", json={"add": "Always compare with English"})
-    client.get(f"/api/grammar/explain?point={POINT}&lesson=1")
+    client.get(f"/api/grammar/explain?point={POINT}")
     assert "Always compare with English" in lesson_ai.prompts[0][1]
 
 
@@ -70,7 +70,7 @@ def test_learner_notes_survive_updates_and_removed_notes_stay_removed(client, mo
 
 
 def test_first_practice_answer_records_the_explanation_on_screen(client):
-    item = client.get(f"/api/grammar/item?point={POINT}&type=fill&lesson=1").json()
+    item = client.get(f"/api/grammar/item?point={POINT}&type=fill").json()
     client.post("/api/grammar/answer", json={"item_id": item["id"], "answer": "는", "shown": "the main lesson"})
     records = client.get("/api/grammar/profile").json()["records"]
     assert records == [f"Answered the first practice item of {POINT} right after reading: the main lesson."]
@@ -85,18 +85,17 @@ def test_failed_notes_update_keeps_records_for_next_time(client):
     assert summary["notes"] == [] and summary["records_until_update"] == 0
 
 
-def test_stats_show_grammar_in_scope_and_notes(client):
+def test_stats_show_all_grammar(client):
     client.post("/api/grammar/done", json={"point": POINT})
     client.post("/api/grammar/done", json={"point": "past-tense"})
     client.post("/api/grammar/profile", json={"add": "Short sentences"})
     main.db().execute("INSERT INTO words (hangul, english, lesson) VALUES ('물', 'water', 1)")
     main.db().commit()
-    stats = client.get("/api/stats?lesson=1").json()
-    lesson_one = sum(1 for p in grammar.points() if p["lesson"] == 1)
-    assert stats["grammar"]["total"] == lesson_one and stats["grammar"]["learned"] == 1
-    assert [p["id"] for p in stats["grammar"]["weakest"]] == [POINT]
-    assert [n["text"] for n in stats["notes"]] == ["Short sentences"]
-    assert "Grammar" in client.get("/stats").text
+    stats = client.get("/api/stats").json()
+    assert stats["grammar"]["total"] == len(grammar.points()) and stats["grammar"]["learned"] == 2
+    assert {p["id"] for p in stats["grammar"]["weakest"]} == {POINT, "past-tense"}
+    assert [n["text"] for n in client.get("/api/grammar/profile").json()["notes"]] == ["Short sentences"]
+    assert "Grammar" in client.get("/progress").text
 
 
 def test_bad_profile_changes_are_rejected(client):

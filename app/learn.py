@@ -19,21 +19,54 @@ def cloze(form, rng=random):
     return {"index": i, "masked": form[:i] + "_" + form[i + 1:]}
 
 
-def batch(conn, max_lesson, topic_ids=None, size=BATCH_SIZE, rng=random):
-    """The next words to learn: not yet learned, at or below the lesson, in list order."""
+def course_map(conn):
+    """Each course lesson with its progress, and the lesson to continue with: the one of the latest
+    learned course word, or the first unfinished one when that is complete. None when all are done."""
+    lessons = [{"lesson": r[0], "total": r[1], "learned": r[2]} for r in conn.execute(
+        """SELECT w.lesson, count(*), count(l.word_id) FROM words w LEFT JOIN learned l ON l.word_id = w.id
+           GROUP BY w.lesson ORDER BY w.lesson""")]
+    unfinished = [x["lesson"] for x in lessons if x["learned"] < x["total"]]
+    latest = conn.execute(
+        """SELECT w.lesson FROM learned l JOIN words w ON w.id = l.word_id
+           ORDER BY l.learned_at DESC, l.rowid DESC LIMIT 1""").fetchone()
+    following = latest[0] if latest and latest[0] in unfinished else next(iter(unfinished), None)
+    return {"continue": following, "lessons": lessons}
+
+
+def course_position(conn):
+    """The highest course lesson the learner has reached, at least 1. Use it only to limit words the
+    learner has not learned: practice is already limited to what was learned."""
+    from app import grammar
+    words = conn.execute("SELECT max(w.lesson) FROM learned l JOIN words w ON w.id = l.word_id").fetchone()[0]
+    learned = grammar.learned_points(conn)
+    return max([1, words or 1] + [p["lesson"] for p in grammar.points() if p["id"] in learned])
+
+
+def topic_words(conn, ids):
+    """The topic's words in the given order, each marked learned or not."""
+    rows = {r[0]: r for r in conn.execute(
+        """SELECT w.id, w.hangul, w.english, l.word_id IS NOT NULL, w.lesson FROM words w
+           LEFT JOIN learned l ON l.word_id = w.id""")}
+    return [{"hangul": rows[i][1], "english": rows[i][2], "learned": bool(rows[i][3]), "lesson": rows[i][4]}
+            for i in ids]
+
+
+def batch(conn, lesson=None, ids=None, size=BATCH_SIZE, rng=random):
+    """The next words to learn from one course lesson, or from a topic's ids in their order."""
     rows = conn.execute(
         """SELECT w.id, w.hangul, w.english, w.lesson FROM words w
-           WHERE w.lesson <= ? AND NOT EXISTS (SELECT 1 FROM learned l WHERE l.word_id = w.id)
-           ORDER BY w.lesson, w.id""",
-        (max_lesson,),
+           WHERE NOT EXISTS (SELECT 1 FROM learned l WHERE l.word_id = w.id) ORDER BY w.lesson, w.id"""
     ).fetchall()
-    if topic_ids is not None:
-        rows = [r for r in rows if r[0] in topic_ids]
+    if lesson is not None:
+        rows = [r for r in rows if r[3] == lesson]
+    if ids is not None:
+        order = {word_id: i for i, word_id in enumerate(ids)}
+        rows = sorted((r for r in rows if r[0] in order), key=lambda r: order[r[0]])
     words = []
-    for word_id, hangul, english, lesson in rows[:size]:
+    for word_id, hangul, english, word_lesson in rows[:size]:
         form = answer_variants(hangul)[0]
         words.append({
-            "id": word_id, "hangul": hangul, "english": english, "lesson": lesson,
+            "id": word_id, "hangul": hangul, "english": english, "lesson": word_lesson,
             "form": form, "cloze": cloze(form, rng),
         })
     return words

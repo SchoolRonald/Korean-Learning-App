@@ -73,18 +73,18 @@ def test_tiles_and_lessons_complete(conn):
     learn(conn, "물")
     learn(conn, "나")
     learn_point(conn, "topic")
-    d = dashboard.dashboard(conn, 2, now=NOW)
+    d = dashboard.dashboard(conn, now=NOW)
     t = d["tiles"]
-    assert (t["words_learned"], t["words_total"], t["grammar_learned"], t["grammar_total"]) == (2, 3, 1, 2)
-    assert (t["lessons_complete"], t["lessons_total"]) == (1, 2)
-    assert [r["complete"] for r in d["lessons"]] == [True, False]
+    assert (t["words_learned"], t["words_total"], t["grammar_learned"], t["grammar_total"]) == (2, 4, 1, 2)
+    assert (t["lessons_complete"], t["lessons_total"]) == (1, 3)
+    assert [r["complete"] for r in d["lessons"]] == [True, False, False]
     assert d["lessons"][1] == {"lesson": 2, "words_total": 1, "words_learned": 0, "grammar_total": 1,
                                "grammar_learned": 0, "complete": False, "avg_confidence": None}
     assert t["grammar_confidence"] == 0.0
 
 
 def test_empty_database(conn):
-    d = dashboard.dashboard(conn, 3, now=NOW)
+    d = dashboard.dashboard(conn, now=NOW)
     assert d["tiles"]["word_confidence"] is None and d["learned_over_time"] == []
     assert d["streak"] == {"current": 0, "best": 0}
     assert len(d["activity"]) == dashboard.CALENDAR_DAYS and d["activity"][-1]["date"] == TODAY.isoformat()
@@ -97,28 +97,28 @@ def test_confidence_buckets(conn):
         answer(conn, "나", True)  # long streak: strong
     answer(conn, "책", True)  # one right answer: 2/3 accuracy, fading
     answer(conn, "집", False)  # never right: weak
-    assert dashboard.dashboard(conn, 3, now=NOW)["confidence"]["words"] == {"strong": 1, "fading": 1, "weak": 1, "never": 1}
+    assert dashboard.dashboard(conn, now=NOW)["confidence"]["words"] == {"strong": 1, "fading": 1, "weak": 1, "never": 1}
 
 
 def test_learned_over_time(conn):
     learn(conn, "물", days_ago(2))
     learn(conn, "나", days_ago(0))
-    learn(conn, "집", days_ago(1))  # lesson 3, outside the scope
+    learn(conn, "집", days_ago(1))
     learn_point(conn, "topic", days_ago(1))
-    rows = dashboard.dashboard(conn, 2, now=NOW)["learned_over_time"]
+    rows = dashboard.dashboard(conn, now=NOW)["learned_over_time"]
     assert rows == [
         {"date": (TODAY - timedelta(days=2)).isoformat(), "words": 1, "grammar": 0},
-        {"date": (TODAY - timedelta(days=1)).isoformat(), "words": 1, "grammar": 1},
-        {"date": TODAY.isoformat(), "words": 2, "grammar": 1},
+        {"date": (TODAY - timedelta(days=1)).isoformat(), "words": 2, "grammar": 1},
+        {"date": TODAY.isoformat(), "words": 3, "grammar": 1},
     ]
 
 
 def test_local_day_uses_timezone(conn):
     answer(conn, "물", True, "2026-10-15T02:00:00+00:00")
-    est = dashboard.dashboard(conn, 3, tz_minutes=300, now=NOW)  # UTC-5: 9 p.m. on the 14th
+    est = dashboard.dashboard(conn, tz_minutes=300, now=NOW)  # UTC-5: 9 p.m. on the 14th
     assert est["goal"]["today"] == 0
     assert next(a for a in est["activity"] if a["date"] == "2026-10-14")["answers"] == 1
-    assert dashboard.dashboard(conn, 3, tz_minutes=0, now=NOW)["goal"]["today"] == 1
+    assert dashboard.dashboard(conn, tz_minutes=0, now=NOW)["goal"]["today"] == 1
     assert dashboard.local_date("2026-10-15T02:00:00", 300) == date(2026, 10, 14)  # naive means UTC
 
 
@@ -135,7 +135,7 @@ def test_streaks():
 def test_learning_counts_as_active(conn):
     learn(conn, "물", days_ago(1))
     answer(conn, "물", True)
-    assert dashboard.dashboard(conn, 3, now=NOW)["streak"] == {"current": 2, "best": 2}
+    assert dashboard.dashboard(conn, now=NOW)["streak"] == {"current": 2, "best": 2}
 
 
 def test_goal_counts_every_kind_of_answer(client, conn):
@@ -146,30 +146,31 @@ def test_goal_counts_every_kind_of_answer(client, conn):
     grammar_answer(conn, "topic", "correct", datetime.now(timezone.utc).isoformat())
     conn.execute("UPDATE attempts SET ts = ?", (datetime.now(timezone.utc).isoformat(),))
     conn.commit()
-    goal = client.get("/api/dashboard", params={"lesson": 3}).json()["goal"]
+    goal = client.get("/api/dashboard", params={}).json()["goal"]
     assert goal == {"target": 20, "today": 3}
 
 
 def test_goal_saved_and_validated(client):
     assert client.post("/api/dashboard/goal", json={"target": 35}).json() == {"target": 35}
-    assert client.get("/api/dashboard", params={"lesson": 3}).json()["goal"]["target"] == 35
+    assert client.get("/api/dashboard", params={}).json()["goal"]["target"] == 35
     for bad in (0, 501):
         assert client.post("/api/dashboard/goal", json={"target": bad}).status_code == 422
-    assert client.get("/api/dashboard", params={"lesson": 3, "tz": 99999}).status_code == 422
+    assert client.get("/api/dashboard", params={"tz": 99999}).status_code == 422
 
 
 def test_next_steps(conn):
     learn(conn, "물")
     learn_point(conn, "topic")
-    steps = dashboard.dashboard(conn, 2, now=NOW)["next"]
+    steps = dashboard.dashboard(conn, now=NOW)["next"]
     assert [s["href"] for s in steps] == ["/practice/words", "/practice/words", "/learn/words", "/learn/grammar?point=topic", "/learn/grammar"]
     assert steps[0]["text"] == "Answer 20 more to reach today's goal of 20"
-    assert "1 words" in steps[1]["text"] and "2 left" in steps[2]["text"]
+    assert "1 words" in steps[1]["text"] and "3 left" in steps[2]["text"]
 
 
 def test_next_steps_leave_out_what_does_not_apply(conn):
     learn(conn, "물")
     learn(conn, "나")
+    conn.execute("DELETE FROM words WHERE id NOT IN (SELECT word_id FROM learned)")
     for point in POINTS:
         learn_point(conn, point["id"])
     dashboard.set_goal(conn, 1)
@@ -179,7 +180,7 @@ def test_next_steps_leave_out_what_does_not_apply(conn):
     for point in POINTS:
         for _ in range(12):
             grammar_answer(conn, point["id"], "correct")
-    assert dashboard.dashboard(conn, 1, now=NOW)["next"] == []
+    assert dashboard.dashboard(conn, now=NOW)["next"] == []
 
 
 def test_mistakes(conn):
@@ -195,13 +196,10 @@ def test_mistakes(conn):
     grammar_answer(conn, "past", "incorrect")
     grammar_answer(conn, "past", "incorrect")
     grammar_answer(conn, "past", "correct")
-    m = dashboard.dashboard(conn, 3, now=NOW)["mistakes"]
+    m = dashboard.dashboard(conn, now=NOW)["mistakes"]
     assert [(w["hangul"], w["fails"], w["attempts"]) for w in m["words"]] == [("집", 2, 2), ("책", 1, 3)]
     assert [(p["id"], p["incorrect"], p["almost"], p["attempts"]) for p in m["grammar"]] == [
         ("topic", 1, 2, 3), ("past", 2, 0, 3)]
-    # Out of scope (lesson 1 only): 집 and 책 and the lesson 2 point drop out.
-    m1 = dashboard.dashboard(conn, 1, now=NOW)["mistakes"]
-    assert m1["words"] == [] and [p["id"] for p in m1["grammar"]] == ["topic"]
 
 
 def test_home_page_is_the_dashboard(client):

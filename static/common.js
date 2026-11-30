@@ -5,7 +5,7 @@ const MENU = [
   { label: "Home", href: "/" },
   { label: "Learn", href: "/learn", pages: [
     { label: "Hangul basics", href: "/learn/basics", help: "Read Hangul and type it on a Korean keyboard. Start here if you are new." },
-    { label: "Words", href: "/learn/words", help: "Meet new words, 5 at a time." },
+    { label: "Words", href: "/learn/words", help: "Meet new words, 5 at a time, by course lesson or by topic." },
     { label: "Grammar", href: "/learn/grammar", help: "Read one grammar point step by step, then try it." },
     { label: "Ask AI", href: "/learn/ask", help: "Type your own question about Korean and get an answer." },
   ] },
@@ -15,7 +15,37 @@ const MENU = [
     { label: "Grammar review", href: "/practice/grammar", help: "Answer questions on the grammar you learned, weakest first." },
   ] },
   { label: "Progress", href: "/progress" },
+  { label: "Settings", href: "/settings", right: true },
 ];
+
+const SETTINGS = { romanization: false, debugToggle: true };
+
+function setting(name) {
+  try {
+    const saved = localStorage.getItem(`setting.${name}`);
+    return saved === null ? SETTINGS[name] : saved === "1";
+  } catch {
+    return SETTINGS[name];
+  }
+}
+
+function saveSetting(name, on) {
+  try {
+    localStorage.setItem(`setting.${name}`, on ? "1" : "0");
+    // A Debug checkbox that comes back later starts unchecked.
+    if (name === "debugToggle" && !on) localStorage.removeItem("debug");
+  } catch {}
+}
+
+function romanLine(korean, tag = "div") {
+  return setting("romanization") && /[가-힣]/.test(korean) ? el(tag, romanize(korean), "romanization") : "";
+}
+
+function koreanCell(korean) {
+  const cell = el("td", korean, "korean-cell");
+  cell.append(romanLine(korean));
+  return cell;
+}
 
 function menuRow(items, current, section) {
   const row = el("div", "", "menu-row");
@@ -23,7 +53,8 @@ function menuRow(items, current, section) {
     const link = el("a", item.label);
     link.href = item.href;
     if (item.href === current) link.setAttribute("aria-current", "page");
-    if (item.href === current || item.href === section) link.className = "on";
+    if (item.href === current || item.href === section) link.classList.add("on");
+    if (item.right) link.classList.add("menu-right");
     row.append(link);
   }
   return row;
@@ -45,14 +76,6 @@ function drawHub(sectionHref) {
     card.append(el("b", page.label), el("span", page.help, "muted"));
     $("hub").append(card);
   }
-}
-
-function savedLesson() {
-  try { return localStorage.getItem("lesson"); } catch { return null; }
-}
-
-function saveLesson(value) {
-  try { localStorage.setItem("lesson", value); } catch {}
 }
 
 async function api(path, options) {
@@ -120,18 +143,6 @@ function showError(message) {
   $("feedback").replaceChildren(el("p", message, "wrong"));
 }
 
-async function loadLessons() {
-  const lessons = await api("/api/lessons");
-  if (!lessons.length) {
-    showError("No words loaded. Run the loader first (see README).");
-    return false;
-  }
-  for (const n of lessons) $("lesson").append(new Option(`${n}`, n));
-  const saved = savedLesson();
-  if (saved && lessons.includes(Number(saved))) $("lesson").value = saved;
-  return true;
-}
-
 // With a Korean IME, Enter can arrive while the last syllable is still being composed.
 // Wait for the composition to finish so the full answer is submitted.
 function onEnter(input, handler) {
@@ -150,10 +161,10 @@ function onEnter(input, handler) {
   });
 }
 
-// Scope: the lesson cap plus an optional topic. The server turns a topic name into a word
-// list once per (topic, lesson) with one AI call; asking again is free.
-let topic = null;  // {id, name, lesson, interpretation, count}
-let scopeChanged = () => {};
+// An optional topic narrows practice and progress to its words. The server scores the words for a
+// topic name once and saves the result, so asking again is free.
+let topic = null;  // {id, name, count}
+let topicChanged = () => {};
 
 function savedTopic() {
   try { return localStorage.getItem("topic"); } catch { return null; }
@@ -166,9 +177,19 @@ function saveTopic(name) {
   } catch {}
 }
 
-function scopeQuery() {
-  return `lesson=${$("lesson").value}` + (topic ? `&topic=${topic.id}` : "");
+function topicQuery() {
+  return topic ? `topic=${topic.id}` : "";
 }
+
+function findTopic(name) {
+  return api("/api/topics", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+}
+
+const topicSummary = (t) => `${t.count} words for "${t.name}" (picked by AI, not validated)`;
 
 function clearTopic() {
   topic = null;
@@ -180,11 +201,7 @@ function clearTopic() {
 async function applyTopic(name) {
   $("topic-status").textContent = " Finding words for this topic...";
   try {
-    topic = await api("/api/topics", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, lesson: Number($("lesson").value) }),
-    });
+    topic = await findTopic(name);
   } catch (e) {
     clearTopic();
     $("topic-status").textContent = ` ${e.message}`;
@@ -193,16 +210,12 @@ async function applyTopic(name) {
   saveTopic(topic.name);
   $("topic").value = topic.name;
   const clear = el("button", "Clear topic");
-  clear.addEventListener("click", () => { clearTopic(); scopeChanged(); });
-  $("topic-status").replaceChildren(
-    el("span", ` ${topic.count} words: ${topic.interpretation} (picked by AI, not validated) `, "muted"), clear,
-  );
+  clear.addEventListener("click", () => { clearTopic(); topicChanged(); });
+  $("topic-status").replaceChildren(el("span", ` ${topicSummary(topic)} `, "muted"), clear);
 }
 
-async function initScope(onChange) {
-  scopeChanged = onChange;
-  if (!(await loadLessons())) return false;
-  const box = el("div", "", "topic");
+async function initTopicFilter(onChange) {
+  topicChanged = onChange;
   const input = el("input");
   input.id = "topic";
   input.placeholder = "Topic (optional), e.g. food";
@@ -210,26 +223,20 @@ async function initScope(onChange) {
   const apply = el("button", "Apply");
   const status = el("span");
   status.id = "topic-status";
-  box.append(input, apply, status);
-  $("lesson").closest("label").after(box);
+  $("topic-filter").className = "topic";
+  $("topic-filter").append(input, apply, status);
 
   const go = async () => {
     const name = input.value.trim();
     if (!name) return;
     await applyTopic(name);
-    scopeChanged();
+    topicChanged();
   };
   apply.addEventListener("click", go);
   onEnter(input, go);
-  $("lesson").addEventListener("change", async () => {
-    saveLesson($("lesson").value);
-    if (topic) await applyTopic(topic.name);  // topic word lists are capped per lesson
-    scopeChanged();
-  });
 
   const saved = savedTopic();
   if (saved) await applyTopic(saved);
-  return true;
 }
 
 // A word with its meaning on hover (title) or click (shown in #hint, for touch screens).
@@ -273,12 +280,14 @@ function initDebug(mode) {
 // The "Debug" checkbox in the nav bar. onChange(on) runs after each toggle.
 function addDebugToggle(onChange) {
   debugOn = debugStored();
+  if (!setting("debugToggle")) return;
   const box = el("input");
   box.type = "checkbox";
   box.checked = debugOn;
   const label = el("label");
   label.append(box, " Debug");
-  $("nav").firstElementChild.append(label);
+  const row = $("nav").firstElementChild;
+  row.insertBefore(label, row.querySelector(".menu-right"));
   box.addEventListener("change", () => {
     debugOn = box.checked;
     try { localStorage.setItem("debug", debugOn ? "1" : "0"); } catch {}
@@ -288,7 +297,7 @@ function addDebugToggle(onChange) {
 }
 
 function debugStored() {
-  try { return localStorage.getItem("debug") === "1"; } catch { return false; }
+  try { return setting("debugToggle") && localStorage.getItem("debug") === "1"; } catch { return false; }
 }
 
 // With Debug on, every page shows the AI calls made in this server run in the bottom-left corner.
@@ -319,10 +328,10 @@ const pct = (x) => `${Math.round(x * 100)}%`;
 // exclude: the word on screen, which the next pick skips. Omit to keep the previous one.
 async function refreshDebug(exclude) {
   if (exclude !== undefined) debugExclude = exclude;
-  if (!debugOn || !$("lesson").value) return;
+  if (!debugOn) return;
   let d;
   try {
-    d = await api(`/api/debug?${scopeQuery()}${debugExclude ? `&exclude=${debugExclude}` : ""}`);
+    d = await api(`/api/debug?${topicQuery()}${debugExclude ? `&exclude=${debugExclude}` : ""}`);
   } catch (e) {
     $("debug").replaceChildren(el("h2", "Debug"), el("p", e.message, "wrong"));
     return;
@@ -373,7 +382,7 @@ async function refreshDebug(exclude) {
       `1 day or ${d.answers_per_day} answers after a miss, doubling with each correct answer in a row. ` +
       "So a wrong answer can only lower confidence, and a word never answered right is 0%.", "muted"),
     el("p", pickNote + " Bold: the word just answered. Light red: decay from other answers.", "muted"),
-    d.words.length ? table : el("p", "No learned words in this scope yet.", "muted"),
+    d.words.length ? table : el("p", "No learned words yet.", "muted"),
     d.words.length > rows.length ? el("p", `${d.words.length - rows.length} more words (see Stats).`, "muted") : el("span"),
   );
   lastSeen = Object.fromEntries(d.words.map((w) => [w.id, { confidence: w.confidence, attempts: w.attempts }]));

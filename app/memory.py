@@ -78,7 +78,7 @@ def streaks(conn):
     return result
 
 
-def word_stats(conn, max_lesson, now=None):
+def word_stats(conn, now=None):
     now = now or datetime.now(timezone.utc)
     streak_by_id = streaks(conn)
     correct_by_id = since_correct(conn)
@@ -86,8 +86,7 @@ def word_stats(conn, max_lesson, now=None):
         """SELECT w.id, w.hangul, w.english, w.lesson,
                   coalesce(s.attempts, 0), coalesce(s.fails, 0), s.last_seen, l.word_id IS NOT NULL
            FROM words w LEFT JOIN stats s ON s.word_id = w.id LEFT JOIN learned l ON l.word_id = w.id
-           WHERE w.lesson <= ? ORDER BY w.lesson, w.id""",
-        (max_lesson,),
+           ORDER BY w.lesson, w.id"""
     ).fetchall()
     words = []
     for word_id, hangul, english, lesson, attempts, fails, last_seen, learned in rows:

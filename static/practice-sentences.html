@@ -10,7 +10,7 @@
 <nav id="nav" data-page="/practice/sentences"></nav>
 <h1>Sentence practice</h1>
 
-<label>Up to lesson <select id="lesson"></select></label>
+<div id="topic-filter"></div>
 <span class="muted" id="usage"></span>
 
 <div id="prompt" style="font-size: 1.5rem"></div>
@@ -25,6 +25,7 @@
 <p class="muted">Sentences and grading come from an AI model and have not been validated.
 Only an exact match with the reference translation is checked deterministically.</p>
 
+<script src="/static/romanize.js"></script>
 <script src="/static/common.js"></script>
 <script>
 let sentence = null;
@@ -75,6 +76,12 @@ function renderPrompt(s) {
   $("hint").textContent = notes.join(" ");
 }
 
+function referenceBlock(s) {
+  const box = el("div");
+  box.append(referenceLine(s), romanLine(s.reference));
+  return box;
+}
+
 // The Korean reference with every word's meaning on hover or click.
 function referenceLine(s) {
   const line = el("p", "Reference: ", "syllables");
@@ -102,7 +109,7 @@ async function nextSentence() {
   $("next").disabled = true;
   try {
     const exclude = sentence ? `&exclude=${sentence.id}` : "";
-    sentence = await api(`/api/sentence?${scopeQuery()}${exclude}`);
+    sentence = await api(`/api/sentence?${topicQuery()}${exclude}`);
     renderPrompt(sentence);
     $("feedback").replaceChildren();
     if (sentence.note) $("feedback").append(el("p", sentence.note, "muted"));
@@ -123,7 +130,7 @@ async function checkAnswer() {
   $("check").disabled = true;
   $("answer").disabled = true;
   // Show the reference right away; the AI explanation takes a second or two.
-  const reference = referenceLine(sentence);
+  const reference = referenceBlock(sentence);
   $("feedback").replaceChildren(reference, el("p", "Grading...", "muted"));
   $("next").focus();
   const graded = sentence;
@@ -191,8 +198,8 @@ onEnter($("answer"), checkAnswer);
 $("check").addEventListener("click", checkAnswer);
 $("next").addEventListener("click", nextSentence);
 initDebug("sentences");
-initScope(nextSentence)
-  .then((ok) => ok && nextSentence())
+initTopicFilter(nextSentence)
+  .then(nextSentence)
   .catch((e) => showError(e.message));
 </script>
 </body>

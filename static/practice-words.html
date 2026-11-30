@@ -10,7 +10,7 @@
 <nav id="nav" data-page="/practice/words"></nav>
 <h1>Spelling drill</h1>
 
-<label>Up to lesson <select id="lesson"></select></label>
+<div id="topic-filter"></div>
 <span class="muted" id="tally"></span>
 
 <div id="prompt"></div>
@@ -23,6 +23,7 @@
 <div id="feedback"></div>
 <p class="muted">Needs a Korean keyboard/input method enabled in your OS.</p>
 
+<script src="/static/romanize.js"></script>
 <script src="/static/common.js"></script>
 <script>
 let word = null;
@@ -37,7 +38,7 @@ async function nextWord() {
   $("check").disabled = false;
   try {
     const exclude = word ? `&exclude=${word.id}` : "";
-    word = await api(`/api/next?${scopeQuery()}${exclude}`);
+    word = await api(`/api/next?${topicQuery()}${exclude}`);
     refreshDebug(word.id);
     $("prompt").textContent = word.english;
   } catch (e) {
@@ -85,7 +86,7 @@ function showResult(result) {
     if (!s.expected) continue;
     syllables.append(el("span", s.expected, s.ok ? "" : "bad"));
   }
-  parts.push(syllables);
+  parts.push(syllables, romanLine(result.syllables.map((s) => s.expected).join("")));
 
   if (result.note) parts.push(el("p", result.note, "muted"));
   if (!result.correct) {
@@ -101,8 +102,8 @@ onEnter($("answer"), checkAnswer);
 $("check").addEventListener("click", checkAnswer);
 $("next").addEventListener("click", nextWord);
 initDebug("words");
-initScope(nextWord)
-  .then((ok) => ok && nextWord())
+initTopicFilter(nextWord)
+  .then(nextWord)
   .catch((e) => showError(e.message));
 </script>
 </body>

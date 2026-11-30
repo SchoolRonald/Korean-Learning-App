@@ -76,7 +76,7 @@ function renderWorked(w) {
   const steps = el("ol");
   for (const step of w.steps) steps.append(el("li", step));
   const answer = el("p");
-  answer.append(el("b", "Result: "), el("span", w.answer, "korean"));
+  answer.append(el("b", "Result: "), el("span", w.answer, "korean"), romanLine(w.answer));
   box.append(el("h3", "Worked example"), el("p", w.task), steps, answer);
   return box;
 }
@@ -89,7 +89,7 @@ function renderExamples(examples) {
   const list = el("ol", "", "examples");
   for (const ex of examples) {
     const item = el("li");
-    item.append(koreanLine(ex), el("div", ex.english, "english"));
+    item.append(koreanLine(ex), romanLine(ex.korean), el("div", ex.english, "english"));
     if (ex.parts.length) item.append(partsLine(ex.parts));
     if (ex.note) item.append(el("div", ex.note, "muted"));
     list.append(item);
@@ -143,7 +143,7 @@ function renderTable(rows) {
   table.append(head);
   for (const r of rows) {
     const tr = el("tr");
-    tr.append(el("td", r.when), el("td", r.form, "korean-cell"), el("td", r.example, "korean-cell"));
+    tr.append(el("td", r.when), koreanCell(r.form), koreanCell(r.example));
     table.append(tr);
   }
   return table;
@@ -153,7 +153,7 @@ function renderMistakes(mistakes) {
   const list = el("ul", "", "mistakes");
   for (const m of mistakes) {
     const item = el("li");
-    item.append(el("div", `✗ ${m.wrong}`, "wrong"), el("div", `✓ ${m.right}`, "correct"), el("div", m.why, "muted"));
+    item.append(el("div", `✗ ${m.wrong}`, "wrong"), el("div", `✓ ${m.right}`, "correct"), romanLine(m.right), el("div", m.why, "muted"));
     list.append(item);
   }
   return list;
@@ -194,7 +194,7 @@ function renderAnswer(q) {
     const ul = el("ul");
     for (const ex of q.examples) {
       const li = el("li");
-      li.append(el("span", ex.korean, "korean"), " ", el("span", ex.english, "muted"));
+      li.append(el("span", ex.korean, "korean"), " ", el("span", ex.english, "muted"), romanLine(ex.korean));
       ul.append(li);
     }
     box.append(ul);

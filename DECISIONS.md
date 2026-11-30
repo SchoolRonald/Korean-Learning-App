@@ -149,7 +149,7 @@ History:
 ## D-007: The lesson number sets the difficulty
 
 - **Date:** 2026-10-15
-- **Status:** Accepted
+- **Status:** Replaced by D-014
 
 **Context:** The learner wants to study by topic without seeing advanced words too early.
 
@@ -269,3 +269,39 @@ History:
 
 - A new page goes under Learn or Practice by what it does. Add it to `MENU` and to `PAGES`. A test checks that the menu links only to real pages.
 - Code that two pages share goes in its own script: `grammar-lesson.js` draws lessons and answers, and `grammar-item.js` runs practice items. These scripts share one global scope with the page script (see D-001).
+
+## D-014: What you learned sets the difficulty, not a lesson setting
+
+- **Date:** 2026-11-29
+- **Status:** Accepted
+
+**Context:** "Up to lesson N" did two jobs. It picked new words, and it hid material from practice, topics and progress. It was saved per browser, started at 1, and confused the learner.
+
+**Decision:**
+
+1. There is no lesson setting. The course and topics are two ways to pick new words.
+2. Practice, Home and Progress use everything that was learned.
+3. Code that must limit unlearned material uses `course_position` in `app/learn.py`.
+
+**Consequences:**
+
+- New content does not need a lesson number.
+- A new practice feature filters by what was learned (D-006) and adds no lesson limit.
+
+## D-015: Jev picks topic words
+
+- **Date:** 2026-11-29
+- **Status:** Accepted
+
+**Context:** One Haiku call picked a topic's words. It took 3.5 to 9.6 seconds, missed clear words, and its result depended on the lesson. A test over 5 topics showed Jev as good or better, in about 1.3 seconds (SPEC.md, Topics).
+
+**Decision:**
+
+1. Jev scores each word with one yes/no question. The cutoff is 0.7, chosen by the learner from the test.
+2. Haiku is the backup.
+3. Jev calls are not in the AI call cap (D-009), so new Jev topics have their own cap of 20 per server run.
+
+**Consequences:**
+
+- The page no longer shows how the AI read the topic, because Jev returns only scores.
+- A change to the question wording or the cutoff needs a new run of `scripts/compare_topics.py`. Ask before you run it.

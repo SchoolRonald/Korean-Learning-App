@@ -11,7 +11,6 @@
 <h1>Ask AI</h1>
 <p class="muted">Ask anything about the Korean language or Korean culture. You can ask follow-up questions.</p>
 
-<label>Up to lesson <select id="lesson"></select></label>
 <div id="chat"></div>
 <div id="status"></div>
 <div class="ask">
@@ -27,6 +26,7 @@
 </details>
 <div id="feedback"></div>
 
+<script src="/static/romanize.js"></script>
 <script src="/static/common.js"></script>
 <script src="/static/grammar-lesson.js"></script>
 <script>
@@ -60,7 +60,7 @@ async function send() {
     const reply = await api("/api/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat: chatId, question, lesson: Number($("lesson").value) }),
+      body: JSON.stringify({ chat: chatId, question }),
     });
     chatId = reply.chat;
     history.replaceState(null, "", `/learn/ask?chat=${chatId}`);
@@ -81,8 +81,6 @@ $("ask-send").addEventListener("click", send);
 onEnter($("ask-text"), send);
 
 (async () => {
-  if (!(await loadLessons())) return;
-  $("lesson").addEventListener("change", () => saveLesson($("lesson").value));
   if (chatId !== null) {
     try {
       const data = await api(`/api/ask?chat=${chatId}`);

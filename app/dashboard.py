@@ -96,7 +96,7 @@ def streaks(active, today):
     return {"current": current, "best": best}
 
 
-def next_steps(words, points, goal, max_lesson):
+def next_steps(words, points, goal):
     learned_words = [w for w in words if w["learned"]]
     learned_points = sorted((p for p in points if p["learned"]), key=lambda p: (p["confidence"], p["lesson"]))
     steps = []
@@ -108,13 +108,13 @@ def next_steps(words, points, goal, max_lesson):
         steps.append({"text": f"Review {review} words that are weak or fading", "href": "/practice/words"})
     new_words = len(words) - len(learned_words)
     if new_words:
-        steps.append({"text": f"Learn new words ({new_words} left up to lesson {max_lesson})", "href": "/learn/words"})
+        steps.append({"text": f"Learn new words ({new_words} left)", "href": "/learn/words"})
     if learned_points and learned_points[0]["confidence"] < STRONG:
         p = learned_points[0]
         steps.append({"text": f"Review your weakest grammar point: {p['title']}", "href": f"/learn/grammar?point={p['id']}"})
     new_points = len(points) - len(learned_points)
     if new_points:
-        steps.append({"text": f"Learn a new grammar point ({new_points} left up to lesson {max_lesson})", "href": "/learn/grammar"})
+        steps.append({"text": f"Learn a new grammar point ({new_points} left)", "href": "/learn/grammar"})
     return steps
 
 
@@ -131,25 +131,23 @@ def missed_points(conn, points):
     return sorted(missed, key=lambda p: (-(p["incorrect"] + p["almost"]), -p["incorrect"], p["lesson"]))[:MISSED_POINTS]
 
 
-def dashboard(conn, max_lesson, tz_minutes=0, now=None):
+def dashboard(conn, tz_minutes=0, now=None):
     now = now or datetime.now(timezone.utc)
     today = local_date(now, tz_minutes)
-    words = word_stats(conn, max_lesson, now)
-    points = practice.point_stats(conn, max_lesson, now, learned_only=False)
+    words = word_stats(conn, now)
+    points = practice.point_stats(conn, now, learned_only=False)
     learned_words = [w for w in words if w["learned"]]
     learned_points = [p for p in points if p["learned"]]
     lessons = lesson_rows(words, points)
 
-    # Answers and learning are habits, so they count across the whole course, not just the scope.
     answer_days = [local_date(r[0], tz_minutes) for r in conn.execute(
         "SELECT ts FROM attempts UNION ALL SELECT ts FROM grammar_attempts")]
-    word_learned = [(r[0], local_date(r[1], tz_minutes)) for r in conn.execute(
-        "SELECT w.lesson, l.learned_at FROM learned l JOIN words w ON w.id = l.word_id")]
-    point_lessons = {p["id"]: p["lesson"] for p in grammar.points()}
-    point_learned = [(point_lessons[r[0]], local_date(r[1], tz_minutes)) for r in conn.execute(
-        "SELECT point_id, learned_at FROM grammar_learned") if r[0] in point_lessons]
+    word_days = [local_date(r[0], tz_minutes) for r in conn.execute("SELECT learned_at FROM learned")]
+    point_ids = {p["id"] for p in grammar.points()}
+    point_days = [local_date(r[1], tz_minutes) for r in conn.execute(
+        "SELECT point_id, learned_at FROM grammar_learned") if r[0] in point_ids]
     answers = Counter(answer_days)
-    learned = Counter(d for _, d in word_learned + point_learned)
+    learned = Counter(word_days + point_days)
 
     goal = {"target": get_goal(conn), "today": answers[today]}
     start = today - timedelta(days=CALENDAR_DAYS - 1)
@@ -169,13 +167,11 @@ def dashboard(conn, max_lesson, tz_minutes=0, now=None):
         },
         "confidence": {"words": buckets(learned_words), "grammar": buckets(learned_points)},
         "lessons": lessons,
-        "learned_over_time": learned_over_time(
-            [d for lesson, d in word_learned if lesson <= max_lesson],
-            [d for lesson, d in point_learned if lesson <= max_lesson], today),
+        "learned_over_time": learned_over_time(word_days, point_days, today),
         "activity": activity,
         "streak": streaks(set(answers) | set(learned), today),
         "goal": goal,
-        "next": next_steps(words, points, goal, max_lesson),
+        "next": next_steps(words, points, goal),
         "mistakes": {
             "words": [{k: w[k] for k in ("id", "hangul", "english", "lesson", "fails", "attempts", "fail_rate", "confidence")}
                       for w in missed_words[:MISSED_WORDS]],

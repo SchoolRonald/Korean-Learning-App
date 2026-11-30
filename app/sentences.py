@@ -87,13 +87,11 @@ GRADE_SCHEMA = {
     "additionalProperties": False,
 }
 
-# Saved sentences whose learned words are all at or below the given lesson, oldest first,
-# with when each was last attempted (NULL if never).
+# Saved sentences, oldest first, with when each was last attempted (NULL if never).
 CANDIDATES = """SELECT s.id, s.english, s.korean_ref, s.word_ids, s.tokens, s.grammar,
        (SELECT max(ts) FROM attempts a WHERE a.kind = 'sentence' AND a.ref_id = s.id)
 FROM sentences s
-WHERE s.id IS NOT ? AND s.grammar IS NOT NULL AND NOT EXISTS (
-    SELECT 1 FROM json_each(s.word_ids) j JOIN words w ON w.id = j.value WHERE w.lesson > ?)
+WHERE s.id IS NOT ? AND s.grammar IS NOT NULL
 ORDER BY s.id"""
 
 
@@ -101,20 +99,20 @@ class NotReady(Exception):
     """Too few learned words to build sentences from."""
 
 
-def known_words(conn, max_lesson):
-    """Learned words at or below the lesson."""
+def known_words(conn):
+    """The learned words."""
     return conn.execute(
-        # Newest lessons first, so if the list is ever cut it is the oldest words that go.
+        # Newest first, so if the list is ever cut it is the oldest words that go.
         """SELECT w.id, w.hangul, w.english FROM words w JOIN learned l ON l.word_id = w.id
-           WHERE w.lesson <= ? ORDER BY w.lesson DESC, w.id LIMIT ?""",
-        (max_lesson, MAX_VOCAB),
+           ORDER BY l.learned_at DESC, w.id LIMIT ?""",
+        (MAX_VOCAB,),
     ).fetchall()
 
 
-def require_learned(conn, max_lesson, topic_ids=None):
-    known = known_words(conn, max_lesson)
+def require_learned(conn, topic_ids=None):
+    known = known_words(conn)
     if len(known) < MIN_LEARNED:
-        raise NotReady(f"Learn at least {MIN_LEARNED} words up to lesson {max_lesson} first, in Learn > Words.")
+        raise NotReady(f"Learn at least {MIN_LEARNED} words first, in Learn > Words.")
     if topic_ids is not None and not any(w[0] in topic_ids for w in known):
         raise NotReady("Learn some words from this topic first, in Learn > Words.")
     missing = lesson_one_grammar_missing(conn)
@@ -129,16 +127,16 @@ def lesson_one_grammar_missing(conn):
     return [p for p in grammar.points() if p["lesson"] == 1 and p["id"] not in learned]
 
 
-def grammar_in_scope(conn, max_lesson):
+def learned_grammar(conn):
     from app import grammar
     learned = grammar.learned_points(conn)
-    return [p for p in grammar.points() if p["id"] in learned and p["lesson"] <= max_lesson]
+    return [p for p in grammar.points() if p["id"] in learned]
 
 
-def focus_point(conn, max_lesson, rng=random):
+def focus_point(conn, rng=random):
     """One of the 3 least confident learned grammar points, for the sentence to use."""
     from app import practice
-    pool = practice.review_pool(practice.point_stats(conn, max_lesson))
+    pool = practice.review_pool(practice.point_stats(conn))
     return rng.choice(pool) if pool else None
 
 
@@ -234,18 +232,17 @@ def present(sentence, learned, source):
             "tokens": tokens, "source": source}
 
 
-def focus_pool(conn, max_lesson, topic_ids=None):
+def focus_pool(conn, topic_ids=None):
     """The learned words (in the topic, if any) with the highest fail rate, topped up from the scheduler's ranking."""
     weak = conn.execute(
         """SELECT w.id, w.hangul, w.english FROM words w JOIN stats s ON s.word_id = w.id
            JOIN learned l ON l.word_id = w.id
-           WHERE w.lesson <= ? AND s.fails > 0
-           ORDER BY 1.0 * s.fails / s.attempts DESC, s.last_seen""",
-        (max_lesson,),
+           WHERE s.fails > 0
+           ORDER BY 1.0 * s.fails / s.attempts DESC, s.last_seen"""
     ).fetchall()
     pool = [(r[0], r[1], r[2]) for r in weak if topic_ids is None or r[0] in topic_ids][:FOCUS_POOL]
     taken = {p[0] for p in pool}
-    for _, w in ranked_words(conn, max_lesson, topic_ids=topic_ids):
+    for _, w in ranked_words(conn, topic_ids=topic_ids):
         if len(pool) >= FOCUS_POOL:
             break
         if w["id"] not in taken:
@@ -253,9 +250,9 @@ def focus_pool(conn, max_lesson, topic_ids=None):
     return pool
 
 
-def focus_words(conn, max_lesson, rng=random, topic_ids=None):
+def focus_words(conn, rng=random, topic_ids=None):
     # Sampling (instead of always the top 3) keeps the prompt, and so the sentence, from repeating.
-    pool = focus_pool(conn, max_lesson, topic_ids)
+    pool = focus_pool(conn, topic_ids)
     return rng.sample(pool, min(FOCUS_COUNT, len(pool)))
 
 
@@ -264,21 +261,21 @@ def recent_sentences(conn):
     return [r[0] for r in rows]
 
 
-def generate_sentence(conn, max_lesson, topic_ids=None):
+def generate_sentence(conn, topic_ids=None):
     """A new sentence from the learned words. With a topic, the focus words come from it (the
     rest of the learned vocabulary is still available for grammar) and one must be used."""
-    require_learned(conn, max_lesson, topic_ids)
-    vocab = known_words(conn, max_lesson)
+    require_learned(conn, topic_ids)
+    vocab = known_words(conn)
     learned = learned_ids(conn)
-    focus = focus_words(conn, max_lesson, topic_ids=topic_ids)
+    focus = focus_words(conn, topic_ids=topic_ids)
     prompt = (
         "Vocabulary (Korean = English):\n"
         + "\n".join(f"{v[1]} = {v[2]}" for v in vocab)
         + "\n\nFocus words: "
         + ", ".join(f[1] for f in focus)
     )
-    known_points = grammar_in_scope(conn, max_lesson)
-    focus = focus_point(conn, max_lesson)
+    known_points = learned_grammar(conn)
+    focus = focus_point(conn)
     prompt += ("\n\nGrammar the learner knows (id: title, pattern):\n"
                + "\n".join(f"{p['id']}: {p['title']}, {p['pattern']}" for p in known_points)
                + (f"\n\nFocus grammar point: {focus}" if focus else ""))
@@ -316,12 +313,12 @@ def generate_sentence(conn, max_lesson, topic_ids=None):
     return present({"id": cur.lastrowid, "english": english, "reference": korean, "tokens": stored}, learned, "new")
 
 
-def usable_sentences(conn, max_lesson, learned, exclude=None, topic_ids=None):
-    """Saved sentences valid for this lesson with at most MAX_NEW_WORDS unlearned words
+def usable_sentences(conn, learned, exclude=None, topic_ids=None):
+    """Saved sentences that use learned grammar, with at most MAX_NEW_WORDS unlearned words
     (and, with a topic, at least one learned word from it)."""
     usable = []
-    known_points = {p["id"] for p in grammar_in_scope(conn, max_lesson)}
-    for sid, english, reference, word_ids, tokens, grammar, last_try in conn.execute(CANDIDATES, (exclude, max_lesson)):
+    known_points = {p["id"] for p in learned_grammar(conn)}
+    for sid, english, reference, word_ids, tokens, grammar, last_try in conn.execute(CANDIDATES, (exclude,)):
         tokens, word_ids = (json.loads(tokens) if tokens else None), json.loads(word_ids)
         if topic_ids is not None and not set(word_ids) & topic_ids:
             continue
@@ -332,17 +329,17 @@ def usable_sentences(conn, max_lesson, learned, exclude=None, topic_ids=None):
     return usable
 
 
-def get_sentence(conn, max_lesson, exclude=None, topic_ids=None):
+def get_sentence(conn, exclude=None, topic_ids=None):
     """A saved sentence not yet attempted, else a new one, else the least recently practiced saved one."""
     with _generate_lock:
-        require_learned(conn, max_lesson, topic_ids)
+        require_learned(conn, topic_ids)
         learned = learned_ids(conn)
-        saved = usable_sentences(conn, max_lesson, learned, exclude, topic_ids)
+        saved = usable_sentences(conn, learned, exclude, topic_ids)
         fresh = [s for s in saved if s["last_try"] is None]
         if fresh:
             return present(fresh[0], learned, "cache")
         try:
-            return generate_sentence(conn, max_lesson, topic_ids)
+            return generate_sentence(conn, topic_ids)
         except LLMError as e:
             if not saved:
                 raise
@@ -350,16 +347,16 @@ def get_sentence(conn, max_lesson, exclude=None, topic_ids=None):
             return {**present(oldest, learned, "cache"), "note": f"{e} Reusing a saved sentence."}
 
 
-def prefetch(conn, max_lesson, topic_ids=None):
+def prefetch(conn, topic_ids=None):
     """Generate one sentence ahead, so "New sentence" is instant while the current one is answered."""
     with _generate_lock:
         learned = learned_ids(conn)
         # The sentence on screen is still unattempted, so ask for one more besides it.
-        waiting = [s for s in usable_sentences(conn, max_lesson, learned, topic_ids=topic_ids) if s["last_try"] is None]
+        waiting = [s for s in usable_sentences(conn, learned, topic_ids=topic_ids) if s["last_try"] is None]
         if len(waiting) >= 2:
             return
         try:
-            generate_sentence(conn, max_lesson, topic_ids)
+            generate_sentence(conn, topic_ids)
         except (LLMError, NotReady) as e:
             llm.log.info("prefetch skipped: %s", e)
 

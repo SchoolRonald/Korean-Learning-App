@@ -31,12 +31,14 @@ CREATE TABLE IF NOT EXISTS learned (
 );
 CREATE TABLE IF NOT EXISTS topics (
     id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL,
-    max_lesson INTEGER NOT NULL,
-    interpretation TEXT NOT NULL,
-    word_ids TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    UNIQUE (name, max_lesson)
+    name TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS topic_scores (
+    topic_id INTEGER NOT NULL REFERENCES topics(id),
+    word_id INTEGER NOT NULL REFERENCES words(id),
+    score REAL NOT NULL,
+    PRIMARY KEY (topic_id, word_id)
 );
 CREATE TABLE IF NOT EXISTS attempts (
     id INTEGER PRIMARY KEY,
@@ -141,6 +143,9 @@ def connect(path=None):
 
 
 def init_db(conn):
+    # Topics used to be saved per lesson as one word list. They are cheap to make again.
+    if any(r[1] == "max_lesson" for r in conn.execute("PRAGMA table_info(topics)")):
+        conn.execute("DROP TABLE topics")
     conn.executescript(SCHEMA)
     # Columns added after the first version; CREATE TABLE IF NOT EXISTS skips existing tables.
     columns = {r[1] for r in conn.execute("PRAGMA table_info(sentences)")}

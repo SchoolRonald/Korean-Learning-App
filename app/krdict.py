@@ -1,3 +1,4 @@
+import http.client
 import os
 import re
 import urllib.error
@@ -86,7 +87,7 @@ def fetch(endpoint, params, timeout=20):
     try:
         with urllib.request.urlopen(f"{API}{endpoint}?{query}", timeout=timeout) as response:
             return response.read().decode("utf-8")
-    except (urllib.error.URLError, TimeoutError) as e:
+    except (OSError, http.client.HTTPException) as e:
         raise KrdictError(f"Could not reach krdict: {e}")
 
 

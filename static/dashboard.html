@@ -10,8 +10,6 @@
 <nav id="nav" data-page="/"></nav>
 <h1>Home</h1>
 
-<label>Up to lesson <select id="lesson"></select></label>
-
 <div class="dash">
   <div id="tiles" class="tiles"></div>
 
@@ -44,6 +42,7 @@
 <div id="tip" class="tip" hidden></div>
 <div id="feedback"></div>
 
+<script src="/static/romanize.js"></script>
 <script src="/static/common.js"></script>
 <script>
 const SVG = "http://www.w3.org/2000/svg";
@@ -88,7 +87,7 @@ function tile(label, value, detail) {
 }
 
 function showTiles(t) {
-  const share = (a, b) => (b ? `${Math.round((a / b) * 100)}% of ${num(b)}` : "none in scope");
+  const share = (a, b) => (b ? `${Math.round((a / b) * 100)}% of ${num(b)}` : "none yet");
   $("tiles").replaceChildren(
     tile("Words learned", num(t.words_learned), share(t.words_learned, t.words_total)),
     tile("Grammar points learned", num(t.grammar_learned), share(t.grammar_learned, t.grammar_total)),
@@ -366,7 +365,7 @@ function simpleTable(rows, columns, empty) {
 
 function showMistakes(m) {
   $("missed-words").replaceChildren(simpleTable(m.words, [
-    ["Korean", (w) => w.hangul, "korean-cell"],
+    ["Korean", (w) => koreanCell(w.hangul)],
     ["English", (w) => w.english],
     ["Lesson", (w) => w.lesson, "num"],
     ["Missed", (w) => `${num(w.fails)} of ${num(w.attempts)}`, "num"],
@@ -389,7 +388,8 @@ function showMistakes(m) {
 
 async function load() {
   try {
-    data = await api(`/api/dashboard?lesson=${$("lesson").value}&tz=${new Date().getTimezoneOffset()}`);
+    data = await api(`/api/dashboard?tz=${new Date().getTimezoneOffset()}`);
+    if (!data.tiles.words_total) showError("No words loaded. Run the loader first (see README).");
     showTiles(data.tiles);
     showGoal(data.goal);
     showNext(data.next);
@@ -403,13 +403,7 @@ async function load() {
   }
 }
 
-$("lesson").addEventListener("change", () => {
-  saveLesson($("lesson").value);
-  load();
-});
-loadLessons()
-  .then((ok) => ok && load())
-  .catch((e) => showError(e.message));
+load();
 </script>
 </body>
 </html>
