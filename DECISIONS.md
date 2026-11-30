@@ -300,7 +300,7 @@ History:
 1. The `words` table is the only word list. List membership is a column: `lesson` for the course (empty when not in it), `common_rank` for the common words.
 2. A new list matches by spelling **and** meaning. When the meaning is unclear, the app asks the learner and adds nothing until then (see `app/common_words.py`).
 3. When two records turn out to be one word, `merge_words` moves everything learned to one of them.
-4. The common list and its build output are committed, with their licenses in `wordlists/README.md`. This does not change D-002: the course lists stay out of the repository.
+4. The common list is committed, with its license in `wordlists/README.md`. A build of its English is committed only when its source allows reuse. English from an Anki deck with no stated terms stays in `data/` on one computer. This does not change D-002: the course lists stay out of the repository.
 
 **Consequences:**
 

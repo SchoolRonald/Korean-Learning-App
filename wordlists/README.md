@@ -8,10 +8,14 @@ License: 공공누리 (Korea Open Government License) type 1. You may use it whe
 
 Source: https://www.korean.go.kr/front_eng/down/down_02V.do?etc_seq=70 (downloaded 2026-11-29).
 
-## common.json and common_left_out.tsv
+## evita_splits.json
 
-Made by `scripts/build_common.py` from the level A rows of the list above. `common_left_out.tsv` names each entry that is not in `common.json`, with the reason.
+For each Anki card that mixes several words, which of its parts belong to which NIKL word. It holds NIKL word keys and part positions only, with no text from the deck. Made by hand on 2026-11-29 from the NIKL notes and Chinese characters, and not checked by a native speaker.
 
-The English meanings come from the NIKL Basic Korean Dictionary (한국어기초사전, https://krdict.korean.go.kr), licensed CC BY-SA 2.0 KR (https://creativecommons.org/licenses/by-sa/2.0/kr/). So `common.json` is shared under CC BY-SA 2.0 KR too. It was changed from the dictionary: only some fields are kept, and the English is shortened and written in the course style.
+The deck "Korean Vocabulary by Evita" (https://ankiweb.net/shared/info/4066961604) states no reuse terms, so nothing built from its English is committed (see DECISIONS.md D-015).
+
+## common.json and common_left_out.tsv (not built yet)
+
+`scripts/build_common.py` makes them from the level A rows of the NIKL list. The English comes from the NIKL Basic Korean Dictionary (한국어기초사전, https://krdict.korean.go.kr), licensed CC BY-SA 2.0 KR (https://creativecommons.org/licenses/by-sa/2.0/kr/). So `common.json` will be shared under CC BY-SA 2.0 KR too, with only some fields kept and the English shortened.
 
 The HowToStudyKorean course lists are not here. They are copyrighted (see DECISIONS.md D-002).

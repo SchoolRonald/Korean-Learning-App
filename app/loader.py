@@ -94,8 +94,9 @@ def main():
     except ValueError as e:
         raise SystemExit(f"Error: {e}")
     print(f"Inserted {n} words")
-    if common_words.COMMON_JSON.exists():
-        print(common_words.report(common_words.apply_common(conn, common_words.load_entries())))
+    path = common_words.default_list()
+    if path:
+        print(common_words.report(common_words.apply_list(conn, common_words.load_list(path))))
 
 
 if __name__ == "__main__":

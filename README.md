@@ -81,17 +81,20 @@ See [SPEC.md](SPEC.md) for the details.
 
 ## Common words
 
-`wordlists/common.json` holds NIKL's level A learner words with English meanings from the NIKL Basic Korean Dictionary. Add them to your database after your course words:
+The words are NIKL's level A learner list (`wordlists/nikl_learner_words.txt`). Their English meanings are **not** in this repository yet. Build them on your computer from your own download of the Anki deck "Korean Vocabulary by Evita" (https://ankiweb.net/shared/info/4066961604), after you load your course words:
 
 ```
+.venv/bin/python -I scripts/build_common_from_deck.py ~/Downloads/Korean_Vocabulary_by_Evita.apkg
 .venv/bin/python -m app.common_words
 ```
 
-A common word that is already a course word is never added twice. When a spelling matches but the meaning is unclear, the word is held. To decide, write `same` or `different` in the first column of `data/common_review.csv` and run the command again.
+The first command writes `data/common_local.json`, which git ignores, because the deck states no reuse terms. It uses no network and no AI. It leaves out words that are not in the deck and meanings that a card does not have, and lists them in `data/common_local_left_out.tsv`.
+
+A common word that is already a course word is never added twice. When a spelling matches but the meaning is unclear, the word is held. To decide, write `same` or `different` in the first column of `data/common_review.csv` and run the second command again.
 
 The first run on an older database saves a copy as `gongbu.backup.db`.
 
-To rebuild the file (needs `KRDICT_API_KEY`, and uses `JEV_API_KEY` for unclear words): `.venv/bin/python -I scripts/build_common.py wordlists/nikl_learner_words.txt`.
+`scripts/build_common.py` makes a version that can be committed (`wordlists/common.json`), with meanings from the NIKL Basic Korean Dictionary. It needs `KRDICT_API_KEY`. It is unfinished: the dictionary server stopped answering on 2026-11-29. When that file exists, the app uses it instead of the local one.
 
 Sources and licenses are in `wordlists/README.md`.
 

@@ -29,8 +29,7 @@
     <ul id="groups" class="progress-list"></ul>
     <p class="muted">Word list: <a href="https://www.korean.go.kr/front_eng/down/down_02V.do?etc_seq=70" target="_blank"
       rel="noopener">한국어 학습용 어휘 목록, level 1</a>, National Institute of Korean Language (KOGL Type 1).
-      English meanings: <a href="https://krdict.korean.go.kr/eng" target="_blank" rel="noopener">NIKL Basic Korean Dictionary</a>
-      (CC BY-SA 2.0 KR).</p>
+      <span id="meanings-source"></span></p>
   </div>
 
   <div id="topic-view" hidden>
@@ -366,6 +365,7 @@ async function showCourse() {
 
 async function showCommon() {
   const { common } = await api("/api/learn/map");
+  $("meanings-source").textContent = common.meanings_source ? `English meanings: ${common.meanings_source}` : "";
   if (!common.groups.length) {
     $("common-continue").replaceChildren(el("p", "The common words are not loaded. Run: python -m app.common_words", "wrong"));
     return;

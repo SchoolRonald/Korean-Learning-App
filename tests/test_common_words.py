@@ -196,6 +196,23 @@ def test_loading_the_same_text_as_course_word_gives_it_the_lesson(conn, review, 
     assert rows(conn, "하늘") == [("sky", 26, 2)]
 
 
+def test_the_local_list_is_used_only_without_a_committed_one(tmp_path, monkeypatch):
+    committed, local = tmp_path / "common.json", tmp_path / "common_local.json"
+    monkeypatch.setattr(common_words, "COMMON_JSON", committed)
+    monkeypatch.setattr(common_words, "LOCAL_JSON", local)
+    assert common_words.default_list() is None
+    local.write_text("{}")
+    assert common_words.default_list() == local
+    committed.write_text("{}")
+    assert common_words.default_list() == committed
+
+
+def test_the_loaded_list_names_its_meaning_source(conn, review):
+    assert common_words.meaning_source(conn) == ""
+    common_words.apply_list(conn, {"attribution": {"meanings": "A deck"}, "entries": [entry(1, "물", "water")]}, review)
+    assert common_words.meaning_source(conn) == "A deck"
+
+
 def test_common_words_come_in_groups_by_rank(conn, review, monkeypatch):
     monkeypatch.setattr("app.learn.COMMON_GROUP", 2)
     apply_common(conn, [entry(30, "하늘", "sky"), entry(10, "물", "water"), entry(20, "바다", "sea")], review)

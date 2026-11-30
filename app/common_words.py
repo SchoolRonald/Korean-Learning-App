@@ -17,13 +17,34 @@ from app.learn import meanings
 
 ROOT = Path(__file__).resolve().parent.parent
 COMMON_JSON = ROOT / "wordlists" / "common.json"
+LOCAL_JSON = ROOT / "data" / "common_local.json"
+SOURCE_SETTING = "common_meanings"
 REVIEW_CSV = Path("data") / "common_review.csv"
 REVIEW_FIELDS = ["decision", "key", "korean", "common_meaning", "course_meaning"]
 DECISIONS = ("same", "different")
 
 
-def load_entries(path=COMMON_JSON):
-    return json.loads(Path(path).read_text(encoding="utf-8"))["entries"]
+def default_list():
+    """The committed list, else the one built on this computer, else None."""
+    return next((path for path in (COMMON_JSON, LOCAL_JSON) if path.exists()), None)
+
+
+def load_list(path):
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def meaning_source(conn):
+    """Who wrote the loaded common words' English, for the page to name."""
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (SOURCE_SETTING,)).fetchone()
+    return row[0] if row else ""
+
+
+def apply_list(conn, data, review=REVIEW_CSV):
+    counts = apply_common(conn, data["entries"], review)
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
+                 (SOURCE_SETTING, data.get("attribution", {}).get("meanings", "")))
+    conn.commit()
+    return counts
 
 
 def read_marks(path):
@@ -196,13 +217,16 @@ def report(counts, review=REVIEW_CSV):
 def main():
     parser = argparse.ArgumentParser(description="Add the common words to the word list.")
     parser.add_argument("--db", help="database path (default: GONGBU_DB or gongbu.db)")
-    parser.add_argument("--list", default=COMMON_JSON, help="common word file")
+    parser.add_argument("--list", help="common word file")
     parser.add_argument("--review", default=REVIEW_CSV, help="review file for held words")
     args = parser.parse_args()
+    path = args.list or default_list()
+    if path is None:
+        raise SystemExit("Error: no common word file. See README: Common words.")
     conn = connect(args.db)
     init_db(conn)
     try:
-        counts = apply_common(conn, load_entries(args.list), args.review)
+        counts = apply_list(conn, load_list(path), args.review)
     except (ValueError, OSError) as e:
         conn.rollback()
         raise SystemExit(f"Error: {e}")

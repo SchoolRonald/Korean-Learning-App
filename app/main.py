@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.db import DB_PATH, connect, init_db
+from app.common_words import meaning_source
 from app.drill import grade_word, record_word_attempt
 from app import ask, dashboard, grammar, jev, practice, profile
 from app.checker import answer_variants
@@ -220,7 +221,7 @@ def api_answer(body: WordAnswer):
 
 @app.get("/api/learn/map")
 def api_learn_map():
-    return {"course": course_map(db()), "common": common_map(db())}
+    return {"course": course_map(db()), "common": {**common_map(db()), "meanings_source": meaning_source(db())}}
 
 
 @app.get("/api/learn/topic")
