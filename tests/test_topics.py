@@ -200,7 +200,7 @@ def test_old_topics_table_is_replaced(db_file):
 def test_scope_in_learn_and_stats(conn, fake):
     fake(topic_json("밥", "물"))
     topic = resolve(conn, "food")
-    assert [w["hangul"] for w in batch(conn, topic_ids=ranked_ids(conn, topic["id"]))] == ["밥", "물"]
+    assert [w["hangul"] for w in batch(conn, ids=ranked_ids(conn, topic["id"]))] == ["밥", "물"]
     mark_learned(conn, wid(conn, "밥"))
     mark_learned(conn, wid(conn, "학교"))
     s = summary(conn, topic_ids=topic_word_ids(conn, topic["id"]))

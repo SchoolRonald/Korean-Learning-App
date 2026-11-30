@@ -13,6 +13,7 @@
 <div id="picker" hidden>
   <div class="word-sources" id="sources">
     <a href="/learn/words" data-tab="course">Course</a>
+    <a href="/learn/words?tab=common" data-tab="common">Common words</a>
     <a href="/learn/words?tab=topic" data-tab="topic">Topic</a>
   </div>
 
@@ -20,6 +21,16 @@
     <p class="muted">Words in the order of the HowToStudyKorean course. You can start any lesson.</p>
     <div id="continue"></div>
     <ul id="lessons" class="progress-list"></ul>
+  </div>
+
+  <div id="common-view" hidden>
+    <p class="muted">The words learners need most, most frequent first. A word you learned in the course is already learned here.</p>
+    <div id="common-continue"></div>
+    <ul id="groups" class="progress-list"></ul>
+    <p class="muted">Word list: <a href="https://www.korean.go.kr/front_eng/down/down_02V.do?etc_seq=70" target="_blank"
+      rel="noopener">한국어 학습용 어휘 목록, level 1</a>, National Institute of Korean Language (KOGL Type 1).
+      English meanings: <a href="https://krdict.korean.go.kr/eng" target="_blank" rel="noopener">NIKL Basic Korean Dictionary</a>
+      (CC BY-SA 2.0 KR).</p>
   </div>
 
   <div id="topic-view" hidden>
@@ -125,6 +136,7 @@ function showItem() {
     $("step").textContent = `Step 1 of 3: type over the gray word (${current.rep}/${REPS}), then space or Enter. ${left}.`;
     $("target").textContent = w.form;
     $("meaning").textContent = w.english;
+    if (w.common && w.lesson !== null) $("meaning").append(" ", el("span", "common", "common-mark"));
     $("answer").placeholder = "";
   } else if (phase === "english") {
     $("step").textContent = `Step 2 of 3: what does it mean? ${left}.`;
@@ -347,6 +359,21 @@ async function showCourse() {
     progressRow(`Lesson ${x.lesson}`, x.learned, x.total, `/learn/words?lesson=${x.lesson}`)));
 }
 
+async function showCommon() {
+  const { common } = await api("/api/learn/map");
+  if (!common.groups.length) {
+    $("common-continue").replaceChildren(el("p", "The common words are not loaded. Run: python -m app.common_words", "wrong"));
+    return;
+  }
+  const range = (g) => `Words ${g.first} to ${g.last}`;
+  const group = common.groups.find((g) => g.group === common.continue);
+  $("common-continue").replaceChildren(group
+    ? continueCard(range(group), `${group.total - group.learned} new words left`, `/learn/words?common=${group.group}`, "Continue")
+    : el("p", "You have learned every common word.", "correct"));
+  $("groups").replaceChildren(...common.groups.map((g) =>
+    progressRow(range(g), g.learned, g.total, `/learn/words?common=${g.group}`)));
+}
+
 async function showTopic(name) {
   if (!name) return;
   history.replaceState(null, "", `/learn/words?tab=topic&topic=${encodeURIComponent(name)}`);
@@ -369,7 +396,8 @@ async function showTopic(name) {
     const table = el("table");
     for (const w of list) {
       const row = el("tr");
-      row.append(el("td", w.learned ? "✓" : "", "point-check"), el("td", w.hangul, "korean-cell"), el("td", w.english));
+      row.append(el("td", w.learned ? "✓" : "", "point-check"), el("td", w.hangul, "korean-cell"), el("td", w.english),
+        el("td", w.lesson === null ? "" : `Lesson ${w.lesson}`, "muted"), el("td", w.common ? "common" : "", "muted"));
       table.append(row);
     }
     $("topic-result").replaceChildren(...nodes, table);
@@ -383,8 +411,8 @@ async function showPicker(tab) {
   $("picker").hidden = false;
   for (const link of $("sources").children) link.classList.toggle("on", link.dataset.tab === tab);
   $(`${tab}-view`).hidden = false;
-  if (tab === "course") {
-    await showCourse();
+  if (tab !== "topic") {
+    await (tab === "common" ? showCommon() : showCourse());
     return;
   }
   $("topic-go").addEventListener("click", () => showTopic($("topic-name").value.trim()));
@@ -398,15 +426,29 @@ async function showPicker(tab) {
   }
 }
 
-const lesson = Number(params.get("lesson"));
-(lesson
-  ? startSession({
-    query: `lesson=${lesson}`, title: `Course, lesson ${lesson}`,
-    back: { href: "/learn/words", text: "All lessons" },
-    empty: `You have learned every word in lesson ${lesson}.`,
-  })
-  : showPicker(params.get("tab") === "topic" ? "topic" : "course")
-).catch((e) => showError(e.message));
+function chosenSession() {
+  const lesson = Number(params.get("lesson"));
+  const group = Number(params.get("common"));
+  if (lesson) {
+    return {
+      query: `lesson=${lesson}`, title: `Course, lesson ${lesson}`,
+      back: { href: "/learn/words", text: "All lessons" },
+      empty: `You have learned every word in lesson ${lesson}.`,
+    };
+  }
+  if (group) {
+    return {
+      query: `common=${group}`, title: `Common words, group ${group}`,
+      back: { href: "/learn/words?tab=common", text: "All common words" },
+      empty: "You have learned every word in this group.",
+    };
+  }
+  return null;
+}
+
+const chosen = chosenSession();
+const tab = ["common", "topic"].includes(params.get("tab")) ? params.get("tab") : "course";
+(chosen ? startSession(chosen) : showPicker(tab)).catch((e) => showError(e.message));
 </script>
 </body>
 </html>

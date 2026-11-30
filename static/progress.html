@@ -12,6 +12,7 @@
 
 <div id="topic-filter"></div>
 <p id="summary"></p>
+<p class="muted" id="list-counts"></p>
 
 <h2>Weakest words</h2>
 <p class="muted">Highest fail rate in the spelling drill and in Sentences.</p>
@@ -159,6 +160,10 @@ async function loadStats() {
     const s = await api(`/api/stats?${topicQuery()}`);
     $("summary").textContent =
       `Learned ${s.learned} of ${s.total} words, practiced ${s.practiced}. Average confidence of learned words ${pct(s.avg_confidence)}.`;
+    $("list-counts").textContent = s.lists.common.total
+      ? `Course: ${s.lists.course.learned} of ${s.lists.course.total}. Common words: ${s.lists.common.learned} of ` +
+        `${s.lists.common.total}. A word on both lists counts in both, and once in the total.`
+      : "";
     $("weakest").replaceChildren(table(s.weakest, [
       WORD, ENGLISH,
       ["Fail rate", (w) => `${pct(w.fail_rate)} (${w.fails}/${w.attempts})`, true],
@@ -171,7 +176,7 @@ async function loadStats() {
     ], "Nothing practiced yet."));
     $("words").replaceChildren(table(s.words, [
       WORD, ENGLISH,
-      ["Lesson", (w) => w.lesson, true],
+      ["Lesson", (w) => w.lesson ?? "—", true],
       ["Attempts", (w) => w.attempts, true],
       ["Streak", (w) => w.streak, true],
       CONFIDENCE,

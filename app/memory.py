@@ -84,12 +84,12 @@ def word_stats(conn, now=None):
     correct_by_id = since_correct(conn)
     rows = conn.execute(
         """SELECT w.id, w.hangul, w.english, w.lesson,
-                  coalesce(s.attempts, 0), coalesce(s.fails, 0), s.last_seen, l.word_id IS NOT NULL
+                  coalesce(s.attempts, 0), coalesce(s.fails, 0), s.last_seen, l.word_id IS NOT NULL, w.common_rank
            FROM words w LEFT JOIN stats s ON s.word_id = w.id LEFT JOIN learned l ON l.word_id = w.id
            ORDER BY w.lesson, w.id"""
     ).fetchall()
     words = []
-    for word_id, hangul, english, lesson, attempts, fails, last_seen, learned in rows:
+    for word_id, hangul, english, lesson, attempts, fails, last_seen, learned, rank in rows:
         streak = streak_by_id.get(word_id, 0)
         last_correct, gap = correct_by_id.get(word_id, (None, 0))
         parts = confidence_parts(attempts, fails, streak, last_correct, now, gap)
@@ -104,8 +104,20 @@ def word_stats(conn, now=None):
             "gap": gap,
             **parts,
             "learned": bool(learned),
+            "common": rank is not None,
         })
     return words
+
+
+def course_order(word):
+    """Sorts words by course lesson, with the words that are not in the course last."""
+    return (word["lesson"] is None, word["lesson"] or 0, word["id"])
+
+
+def list_counts(words):
+    """Learned and total for the course and for the common words. A word on both counts in both."""
+    lists = {"course": [w for w in words if w["lesson"] is not None], "common": [w for w in words if w["common"]]}
+    return {name: {"learned": sum(w["learned"] for w in members), "total": len(members)} for name, members in lists.items()}
 
 
 def in_scope(words, topic_ids=None, learned_only=False):

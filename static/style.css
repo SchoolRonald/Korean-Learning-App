@@ -127,6 +127,7 @@ td.num, th.num { text-align: right; }
 .progress-bar { height: 0.6rem; background: #eee; border-radius: 4px; overflow: hidden; }
 .progress-bar span { display: block; height: 100%; background: #1a7f37; }
 .finish-links { display: flex; gap: 1.5rem; }
+.common-mark { font-size: 0.75rem; color: #555; border: 1px solid #ccc; border-radius: 999px; padding: 0 0.5rem; }
 .pattern-small { font-family: ui-monospace, monospace; font-size: 0.85rem; color: #555; text-align: right; }
 .ask { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0.5rem 0; }
 .ask button { margin-top: 0; }

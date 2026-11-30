@@ -12,9 +12,10 @@ from app.db import DB_PATH, connect, init_db
 from app.drill import grade_word, record_word_attempt
 from app import ask, dashboard, grammar, jev, practice, profile
 from app.checker import answer_variants
-from app.learn import HANGUL, batch, cloze_check, course_map, english_ok, get_word, mark_learned, topic_words
+from app.learn import (HANGUL, batch, cloze_check, common_group_ids, common_map, course_map, english_ok, get_word,
+                       mark_learned, topic_words)
 from app.llm import LLMError, usage_summary
-from app.memory import ANSWERS_PER_DAY, in_scope, word_stats
+from app.memory import ANSWERS_PER_DAY, course_order, in_scope, word_stats
 from app.scheduler import TOP_K, next_word, pick_pool
 from app.sentences import FOCUS_COUNT, NotReady, explain_sentence, focus_pool, get_sentence, grade_sentence, prefetch
 from app.stats import summary
@@ -218,7 +219,7 @@ def api_answer(body: WordAnswer):
 
 @app.get("/api/learn/map")
 def api_learn_map():
-    return {"course": course_map(db())}
+    return {"course": course_map(db()), "common": common_map(db())}
 
 
 @app.get("/api/learn/topic")
@@ -228,13 +229,15 @@ def api_learn_topic(topic: int):
 
 
 @app.get("/api/learn/batch")
-def api_learn_batch(lesson: int | None = None, topic: int | None = None):
-    if (lesson is None) == (topic is None):
-        raise HTTPException(400, "Choose a lesson or a topic.")
-    if topic is None:
+def api_learn_batch(lesson: int | None = None, topic: int | None = None, common: int | None = None):
+    if sum(x is not None for x in (lesson, topic, common)) != 1:
+        raise HTTPException(400, "Choose a lesson, a group of common words, or a topic.")
+    if lesson is not None:
         return batch(db(), lesson=lesson)
+    if common is not None:
+        return batch(db(), ids=common_group_ids(db(), common))
     scope_ids(topic)
-    return batch(db(), topic_ids=ranked_ids(db(), topic))
+    return batch(db(), ids=ranked_ids(db(), topic))
 
 
 @app.post("/api/learn/check")
@@ -471,7 +474,7 @@ def api_debug(topic: int | None = None, exclude: int | None = None):
     conn = db()
     topic_ids = scope_ids(topic)
     words = sorted(in_scope(word_stats(conn), topic_ids, learned_only=True),
-                   key=lambda w: (w["confidence"], w["lesson"], w["id"]))
+                   key=lambda w: (w["confidence"], course_order(w)))
     return {
         "words": words,
         "next_pool": pick_pool(words, exclude),

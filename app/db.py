@@ -1,16 +1,20 @@
 import os
 import sqlite3
+from pathlib import Path
 
 DB_PATH = os.environ.get("GONGBU_DB", "gongbu.db")
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS words (
+# lesson is the course lesson, or NULL for a word that is only on the common list.
+WORDS_TABLE = """CREATE TABLE IF NOT EXISTS {name} (
     id INTEGER PRIMARY KEY,
     hangul TEXT NOT NULL,
     english TEXT NOT NULL,
-    lesson INTEGER NOT NULL,
+    lesson INTEGER,
+    common_rank INTEGER,
     UNIQUE (hangul, english)
-);
+)"""
+
+SCHEMA = WORDS_TABLE.format(name="words") + """;
 CREATE TABLE IF NOT EXISTS stats (
     word_id INTEGER PRIMARY KEY REFERENCES words(id),
     attempts INTEGER NOT NULL DEFAULT 0,
@@ -142,10 +146,46 @@ def connect(path=None):
     return conn
 
 
+def backup(conn):
+    """A copy of a database file beside it, made once before a change that rewrites a table."""
+    path = conn.execute("PRAGMA database_list").fetchone()[2]
+    if not path:
+        return
+    target = Path(path).with_suffix(".backup.db")
+    if not target.exists():
+        copy = sqlite3.connect(target)
+        conn.backup(copy)
+        copy.close()
+
+
+def make_lesson_optional(conn):
+    """SQLite cannot drop NOT NULL from a column, so the words table is rebuilt. Ids stay the same."""
+    columns = {r[1] for r in conn.execute("PRAGMA table_info(words)")}
+    if not columns or "common_rank" in columns:
+        return
+    backup(conn)
+    conn.commit()
+    # Off while the table other tables point to is replaced. It cannot change inside a transaction.
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        conn.execute("BEGIN")
+        conn.execute(WORDS_TABLE.format(name="words_new"))
+        conn.execute("INSERT INTO words_new (id, hangul, english, lesson) SELECT id, hangul, english, lesson FROM words")
+        conn.execute("DROP TABLE words")
+        conn.execute("ALTER TABLE words_new RENAME TO words")
+        conn.commit()
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
+
+
 def init_db(conn):
     # Topics used to be saved per lesson as one word list. They are cheap to make again.
     if any(r[1] == "max_lesson" for r in conn.execute("PRAGMA table_info(topics)")):
         conn.execute("DROP TABLE topics")
+    make_lesson_optional(conn)
     conn.executescript(SCHEMA)
     # Columns added after the first version; CREATE TABLE IF NOT EXISTS skips existing tables.
     columns = {r[1] for r in conn.execute("PRAGMA table_info(sentences)")}

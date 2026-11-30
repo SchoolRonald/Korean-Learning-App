@@ -2,7 +2,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 from app import grammar, practice
-from app.memory import word_stats
+from app.memory import list_counts, word_stats
 
 STRONG = 0.8  # confidence at or above this is "strong"; below practice.WEAK is "weak"
 DEFAULT_GOAL = 20
@@ -51,7 +51,7 @@ def average(values):
 
 def lesson_rows(words, points):
     rows = []
-    for lesson in sorted({w["lesson"] for w in words} | {p["lesson"] for p in points}):
+    for lesson in sorted({w["lesson"] for w in words if w["lesson"] is not None} | {p["lesson"] for p in points}):
         lw = [w for w in words if w["lesson"] == lesson]
         lp = [p for p in points if p["lesson"] == lesson]
         learned = [i for i in lw + lp if i["learned"]]
@@ -159,7 +159,7 @@ def dashboard(conn, tz_minutes=0, now=None):
     return {
         "today": today.isoformat(),
         "tiles": {
-            "words_learned": len(learned_words), "words_total": len(words),
+            "words_learned": len(learned_words), "words_total": len(words), "lists": list_counts(words),
             "grammar_learned": len(learned_points), "grammar_total": len(points),
             "lessons_complete": sum(r["complete"] for r in lessons), "lessons_total": len(lessons),
             "word_confidence": average(w["confidence"] for w in learned_words),

@@ -86,9 +86,11 @@ function tile(label, value, detail) {
 }
 
 function showTiles(t) {
-  const share = (a, b) => (b ? `${Math.round((a / b) * 100)}% of ${num(b)}` : "none in scope");
+  const share = (a, b) => (b ? `${Math.round((a / b) * 100)}% of ${num(b)}` : "none yet");
   $("tiles").replaceChildren(
-    tile("Words learned", num(t.words_learned), share(t.words_learned, t.words_total)),
+    tile("Words learned", num(t.words_learned), t.lists.common.total
+      ? `course ${num(t.lists.course.learned)}/${num(t.lists.course.total)} · common ${num(t.lists.common.learned)}/${num(t.lists.common.total)}`
+      : share(t.words_learned, t.words_total)),
     tile("Grammar points learned", num(t.grammar_learned), share(t.grammar_learned, t.grammar_total)),
     tile("Lessons complete", num(t.lessons_complete), `of ${num(t.lessons_total)}`),
     tile("Word confidence", pctOrDash(t.word_confidence), "average of learned words"),
@@ -366,7 +368,7 @@ function showMistakes(m) {
   $("missed-words").replaceChildren(simpleTable(m.words, [
     ["Korean", (w) => w.hangul, "korean-cell"],
     ["English", (w) => w.english],
-    ["Lesson", (w) => w.lesson, "num"],
+    ["Lesson", (w) => w.lesson ?? "—", "num"],
     ["Missed", (w) => `${num(w.fails)} of ${num(w.attempts)}`, "num"],
     ["Fail rate", (w) => pct(w.fail_rate), "num"],
   ], "No missed words yet."));

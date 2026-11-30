@@ -5,7 +5,7 @@ const MENU = [
   { label: "Home", href: "/" },
   { label: "Learn", href: "/learn", pages: [
     { label: "Hangul basics", href: "/learn/basics", help: "Read Hangul and type it on a Korean keyboard. Start here if you are new." },
-    { label: "Words", href: "/learn/words", help: "Meet new words, 5 at a time, by course lesson or by topic." },
+    { label: "Words", href: "/learn/words", help: "Meet new words, 5 at a time: course lessons, common words or a topic." },
     { label: "Grammar", href: "/learn/grammar", help: "Read one grammar point step by step, then try it." },
     { label: "Ask AI", href: "/learn/ask", help: "Type your own question about Korean and get an answer." },
   ] },

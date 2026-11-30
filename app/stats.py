@@ -1,4 +1,4 @@
-from app.memory import in_scope, word_stats
+from app.memory import course_order, in_scope, list_counts, word_stats
 
 LIST_SIZE = 10
 
@@ -18,5 +18,6 @@ def summary(conn, now=None, topic_ids=None):
         "avg_confidence": sum(w["confidence"] for w in words) / len(words) if words else 0.0,
         "weakest": weakest,
         "stale": stale,
-        "words": sorted(words, key=lambda w: (w["confidence"], w["lesson"], w["id"])),
+        "words": sorted(words, key=lambda w: (w["confidence"], course_order(w))),
+        "lists": list_counts(all_words),
     }

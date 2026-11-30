@@ -100,7 +100,7 @@ def test_batch_from_one_lesson_holds_only_that_lesson(conn):
 
 def test_batch_from_a_topic_keeps_the_topic_order(conn):
     ids = [word_id(conn, "학교"), word_id(conn, "선생님")]
-    assert [w["hangul"] for w in batch(conn, topic_ids=ids)] == ["학교", "선생님"]
+    assert [w["hangul"] for w in batch(conn, ids=ids)] == ["학교", "선생님"]
 
 
 def finish(conn, hangul, when):

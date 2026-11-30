@@ -6,6 +6,7 @@ from app.checker import answer_variants, check, normalize
 from app.drill import now_iso
 
 BATCH_SIZE = 5
+COMMON_GROUP = 100
 TYPO_RATIO = 0.85
 HANGUL = re.compile(r"[가-힣]")
 
@@ -24,10 +25,10 @@ def course_map(conn):
     learned course word, or the first unfinished one when that is complete. None when all are done."""
     lessons = [{"lesson": r[0], "total": r[1], "learned": r[2]} for r in conn.execute(
         """SELECT w.lesson, count(*), count(l.word_id) FROM words w LEFT JOIN learned l ON l.word_id = w.id
-           GROUP BY w.lesson ORDER BY w.lesson""")]
+           WHERE w.lesson IS NOT NULL GROUP BY w.lesson ORDER BY w.lesson""")]
     unfinished = [x["lesson"] for x in lessons if x["learned"] < x["total"]]
     latest = conn.execute(
-        """SELECT w.lesson FROM learned l JOIN words w ON w.id = l.word_id
+        """SELECT w.lesson FROM learned l JOIN words w ON w.id = l.word_id WHERE w.lesson IS NOT NULL
            ORDER BY l.learned_at DESC, l.rowid DESC LIMIT 1""").fetchone()
     following = latest[0] if latest and latest[0] in unfinished else next(iter(unfinished), None)
     return {"continue": following, "lessons": lessons}
@@ -42,30 +43,54 @@ def course_position(conn):
     return max([1, words or 1] + [p["lesson"] for p in grammar.points() if p["id"] in learned])
 
 
+def common_ids(conn):
+    """The common words' ids, most frequent first."""
+    return [r[0] for r in conn.execute("SELECT id FROM words WHERE common_rank IS NOT NULL ORDER BY common_rank, id")]
+
+
+def common_group_ids(conn, group):
+    return common_ids(conn)[(group - 1) * COMMON_GROUP:group * COMMON_GROUP] if group > 0 else []
+
+
+def common_map(conn):
+    """The common words in groups by rank, each with its progress, and the first unfinished group."""
+    ids = common_ids(conn)
+    learned = {r[0] for r in conn.execute("SELECT word_id FROM learned")}
+    groups = []
+    for first in range(0, len(ids), COMMON_GROUP):
+        part = ids[first:first + COMMON_GROUP]
+        groups.append({"group": len(groups) + 1, "first": first + 1, "last": first + len(part),
+                       "total": len(part), "learned": sum(i in learned for i in part)})
+    following = next((g["group"] for g in groups if g["learned"] < g["total"]), None)
+    return {"continue": following, "groups": groups}
+
+
 def topic_words(conn, ids):
     """The topic's words in the given order, each marked learned or not."""
     rows = {r[0]: r for r in conn.execute(
-        """SELECT w.id, w.hangul, w.english, l.word_id IS NOT NULL FROM words w
+        """SELECT w.id, w.hangul, w.english, l.word_id IS NOT NULL, w.lesson, w.common_rank FROM words w
            LEFT JOIN learned l ON l.word_id = w.id""")}
-    return [{"hangul": rows[i][1], "english": rows[i][2], "learned": bool(rows[i][3])} for i in ids]
+    return [{"hangul": rows[i][1], "english": rows[i][2], "learned": bool(rows[i][3]),
+             "lesson": rows[i][4], "common": rows[i][5] is not None} for i in ids]
 
 
-def batch(conn, lesson=None, topic_ids=None, size=BATCH_SIZE, rng=random):
-    """The next words to learn from one lesson, or from a topic's ids in their order."""
+def batch(conn, lesson=None, ids=None, size=BATCH_SIZE, rng=random):
+    """The next words to learn from one course lesson, or from a list of ids (a topic or a group of
+    common words) in the list's order."""
     rows = conn.execute(
-        """SELECT w.id, w.hangul, w.english, w.lesson FROM words w
+        """SELECT w.id, w.hangul, w.english, w.lesson, w.common_rank FROM words w
            WHERE NOT EXISTS (SELECT 1 FROM learned l WHERE l.word_id = w.id) ORDER BY w.lesson, w.id"""
     ).fetchall()
     if lesson is not None:
         rows = [r for r in rows if r[3] == lesson]
-    if topic_ids is not None:
-        order = {word_id: i for i, word_id in enumerate(topic_ids)}
+    if ids is not None:
+        order = {word_id: i for i, word_id in enumerate(ids)}
         rows = sorted((r for r in rows if r[0] in order), key=lambda r: order[r[0]])
     words = []
-    for word_id, hangul, english, word_lesson in rows[:size]:
+    for word_id, hangul, english, word_lesson, rank in rows[:size]:
         form = answer_variants(hangul)[0]
         words.append({
-            "id": word_id, "hangul": hangul, "english": english, "lesson": word_lesson,
+            "id": word_id, "hangul": hangul, "english": english, "lesson": word_lesson, "common": rank is not None,
             "form": form, "cloze": cloze(form, rng),
         })
     return words

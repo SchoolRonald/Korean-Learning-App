@@ -3,6 +3,7 @@ import csv
 import re
 import unicodedata
 
+from app import common_words
 from app.db import connect, init_db
 
 # howtostudykorean lists have no header row: hangul, english, lesson tag like "Unit1_Lesson25".
@@ -61,7 +62,8 @@ def load_csv(conn, path, mapping=DEFAULT_MAPPING, lesson=None):
 
     before = conn.total_changes
     conn.executemany(
-        "INSERT OR IGNORE INTO words (hangul, english, lesson) VALUES (?, ?, ?)", rows
+        """INSERT INTO words (hangul, english, lesson) VALUES (?, ?, ?)
+           ON CONFLICT (hangul, english) DO UPDATE SET lesson = excluded.lesson WHERE words.lesson IS NULL""", rows
     )
     conn.commit()
     return conn.total_changes - before
@@ -92,6 +94,8 @@ def main():
     except ValueError as e:
         raise SystemExit(f"Error: {e}")
     print(f"Inserted {n} words")
+    if common_words.COMMON_JSON.exists():
+        print(common_words.report(common_words.apply_common(conn, common_words.load_entries())))
 
 
 if __name__ == "__main__":
