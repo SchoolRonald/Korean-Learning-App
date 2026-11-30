@@ -78,10 +78,55 @@ def streaks(conn):
     return result
 
 
+PICK_CEILING = 0.7  # multiple choice alone can never take a word past this: it shows recognition, not spelling
+PICK_STEP = 0.5  # each right pick in a row covers this share of what is left of the ceiling
+
+
+def pick_runs(conn, last_typed):
+    """For each word with a multiple-choice answer: how many right picks it has since its last miss
+    (typed or picked), when it was last answered right, how many typed answers came after that, and
+    how many picks it has in all. last_typed: since_correct() output."""
+    picks = conn.execute("SELECT word_id, correct, ts FROM word_picks ORDER BY ts, id").fetchall()
+    if not picks:
+        return {}
+    last_miss = {}
+    misses = [(w, ts) for w, correct, ts, _ in word_events(conn) if not correct]
+    misses += [(w, ts) for w, correct, ts in picks if not correct]
+    for word_id, ts in misses:
+        last_miss[word_id] = max(ts, last_miss.get(word_id, ""))
+    typed_times = sorted(r[0] for r in conn.execute("SELECT ts FROM attempts WHERE kind IN ('word', 'sentence')"))
+    runs = {}
+    for word_id, correct, ts in picks:
+        run = runs.setdefault(word_id, {"run": 0, "right": last_typed.get(word_id, (None, 0))[0], "picks": 0})
+        run["picks"] += 1
+        if correct:
+            run["right"] = max(ts, run["right"] or "")
+            run["run"] += ts > last_miss.get(word_id, "")
+    for run in runs.values():
+        run["gap"] = len(typed_times) - bisect.bisect_right(typed_times, run["right"]) if run["right"] else 0
+    return runs
+
+
+def pick_credit(run, now):
+    """0 to 1: how much right picks count now. It fades by half in a day or in 10 typed answers,
+    counted from the last right answer of either kind, and any miss clears it."""
+    if not run or not run["run"]:
+        return 0.0
+    fade = 0.5 ** days_since(run["right"], now) * 0.5 ** (run["gap"] / ANSWERS_PER_DAY)
+    return (1 - PICK_STEP ** run["run"]) * fade
+
+
+def with_picks(typed, credit):
+    """Confidence from typing, raised toward the ceiling by pick credit. It rises with either one,
+    so a right answer never lowers it and a miss never raises it."""
+    return typed + max(PICK_CEILING - typed, 0) * credit
+
+
 def word_stats(conn, now=None):
     now = now or datetime.now(timezone.utc)
     streak_by_id = streaks(conn)
     correct_by_id = since_correct(conn)
+    picks_by_id = pick_runs(conn, correct_by_id)
     rows = conn.execute(
         """SELECT w.id, w.hangul, w.english, w.lesson,
                   coalesce(s.attempts, 0), coalesce(s.fails, 0), s.last_seen, l.word_id IS NOT NULL
@@ -93,6 +138,9 @@ def word_stats(conn, now=None):
         streak = streak_by_id.get(word_id, 0)
         last_correct, gap = correct_by_id.get(word_id, (None, 0))
         parts = confidence_parts(attempts, fails, streak, last_correct, now, gap)
+        run = picks_by_id.get(word_id)
+        credit = pick_credit(run, now)
+        parts["confidence"] = with_picks(parts["confidence"], credit)
         words.append({
             "id": word_id, "hangul": hangul, "english": english, "lesson": lesson,
             "attempts": attempts, "fails": fails,
@@ -103,6 +151,8 @@ def word_stats(conn, now=None):
             "last_correct": last_correct,
             "gap": gap,
             **parts,
+            "picks": run["picks"] if run else 0,
+            "pick_credit": credit,
             "learned": bool(learned),
         })
     return words

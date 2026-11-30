@@ -40,7 +40,9 @@ It is accuracy times two kinds of decay. Accuracy is (correct + 1) / (attempts +
 does not count as certain. Both decays count from your last correct answer: time decay halves every few days
 since then, and answer decay every few drill answers since then. Both half-lives double with each correct answer
 in a row (1 day or 10 answers after a miss, then 2 days or 20 answers, and so on, up to 64 days or 640 answers).
-So a wrong answer can only lower confidence. Words never answered correctly are 0%. Spelling-drill answers count, and so do Sentence answers: each learned word in a sentence gets its own right or wrong, and one sentence counts as one answer for the decay.
+So a wrong answer can only lower confidence. Words never answered correctly are 0%.
+A right multiple-choice pick in the spelling drill adds much less than typing: one takes a new word to 35% and two
+to 52%. Picks alone never take a word past 70%. This credit fades, and any miss removes it. Spelling-drill answers count, and so do Sentence answers: each learned word in a sentence gets its own right or wrong, and one sentence counts as one answer for the decay.
 Grammar points use the same formula, counting practice, review and Sentence answers about grammar.
 The spelling drill picks randomly from the 5 least confident words.</p>
 

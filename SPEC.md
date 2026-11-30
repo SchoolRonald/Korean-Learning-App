@@ -54,6 +54,7 @@ Some code must limit words the learner has **not** learned, such as the spare ve
 ### Topics
 
 - The learner types a topic in their own words ("food", "days of the week"). It works over the whole word list.
+- Every topic box shows the **earlier topics** that found words as buttons, newest first. Choosing one applies it. It costs nothing unless words were added since. `GET /api/topics` lists them.
 - **Jev** answers one yes/no question for each word ("this word belongs to the topic"), in requests of 200 words. A word is in the topic at 0.7 or more. The best matches come first.
 - Scores are saved in `topic_scores`, so a topic is scored once. Words added later are scored when the topic is next used.
 - When Jev has no key or fails, one Haiku call picks the words instead. It copies the chosen lines (`커피 = coffee`) and the server matches them by text. (Numeric ids were tried first and the AI often wrote the wrong ones.) When both fail, nothing is saved.
@@ -78,6 +79,13 @@ Confidence estimates the chance (0 to 100%) that the learner can spell a word ri
 - Answer decay counts Words-drill answers and Sentence answers. One Sentence answer counts as one answer, not one per word.
 
 Grammar points have their own confidence with the same formula. See Learn Grammar.
+
+**Pick credit.** A right multiple-choice pick (see Words) raises confidence by much less than typing, because it shows recognition, not spelling. confidence = typed + max(0.7 − typed, 0) × credit, where typed is the formula above.
+
+- credit = (1 − 0.5^picks) × fade. **Picks** counts the right picks since the word's last miss, typed or picked. A miss sets it to 0.
+- **Fade** halves in 1 day or 10 typed answers, counted from the last right answer of either kind. It does not grow with a streak.
+- For a new word, one right pick gives 35%, two give 52%. Typing it right once gives 67%. Picks alone never pass 70%.
+- A pick does not count as a typed answer: it changes no accuracy, streak or fail rate, and it does not decay other words. It counts toward the daily goal and activity.
 
 The Words drill picks the next word at random from the 5 least confident learned words (never the word just answered, unless it is the only one). Unpracticed words are 0%, so newly learned words come up first.
 
@@ -190,7 +198,7 @@ A lesson and a topic have their own address, so a reload keeps the place. A batc
 
 - A batch: the next 5 unlearned words of the chosen lesson (list order) or topic (best match first).
 - Each batch runs step by step across all 5 words, which spaces out the repetition:
-  1. **Type it over** (3 times per word): the word is shown large with its meaning, and the answer box shows it in gray; the learner types over the gray text, monkeytype-style. Typed syllables turn green or red; the syllable still being composed by the input method stays uncolored. A repetition finishes on a match (spacing ignored) after space or Enter.
+  1. **Type it over** (3 times per word): the word is shown large with its meaning, and the answer box shows it in gray; the learner types over the gray text, monkeytype-style. Typed syllables turn green or red; the syllable still being composed by the input method stays uncolored. A repetition finishes on a match (spacing ignored). All three tries are on screen: a finished one stays as a green row with ✓ above the box, and the ones still to come are empty rows below. A line says how many are done. After the third, the three green rows stay for a moment before the next word. Enter on a wrong try (or a space after a full-length one) shakes the box and names the first wrong, missing or extra syllable. The text stays, to be fixed.
   2. **Korean to English**: the word is shown; the learner types its meaning.
   3. **Fill the blank** (words of 2 or more syllables): the word is shown with one random syllable missing (`한_`), in gray in the answer box; the learner types the whole word over it (or just the missing syllable). Not colored while typing, so the blank is not given away.
 - A miss in steps 2 or 3 shows the answer and puts the word back at the end of that step. No penalty.
@@ -489,6 +497,8 @@ Drill the spelling of learned words, weakest first, with feedback precise enough
 ### What the page shows
 
 - An English prompt; the learner types the Korean and presses Enter (Enter again or Next for the next word).
+- **Multiple choice.** A word below 50% confidence shows four Korean words instead of the text box. The learner clicks one or presses 1 to 4. The wrong ones are the course words spelled most like the answer (verbs and adjectives with verbs and adjectives). None shares a meaning with it or would be accepted as a typed answer. The page then marks the right and wrong choices and shows the confidence change. So a new word is typed after two right picks.
+- A **Multiple choice for weak words** checkbox turns this off (saved per browser, on by default). Turning it off lets the current word be typed at once. Turning it on starts with the next word.
 - Feedback: correct or not, the answer with wrong syllables underlined, and per-syllable messages naming the wrong part ("Syllable 2: expected 생, you typed 샹 (vowel wrong)"), missing or extra syllables, and a hint if the answer has English letters.
 - The Debug panel (see Shared parts).
 
@@ -500,7 +510,7 @@ Drill the spelling of learned words, weakest first, with feedback precise enough
 
 ### API
 
-`GET /api/next?topic&exclude`, `POST /api/answer {word_id, answer}`.
+`GET /api/next?topic&exclude&choices` (with `choices=true`, a word below 50% comes with its four `choices`), `POST /api/answer {word_id, answer}`, `POST /api/pick {word_id, choice}` (grades, saves to `word_picks`, and returns the confidence before and after).
 
 ### Acceptance criteria
 

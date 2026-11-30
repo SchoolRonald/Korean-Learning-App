@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 import app.main as main
 from app.db import connect, init_db
-from app.drill import record_word_attempt
+from app.drill import record_pick, record_word_attempt
 from app.memory import confidence, confidence_parts, since_correct, streaks, word_stats
 from app.stats import summary
 
@@ -173,14 +173,15 @@ def test_wrong_never_raises_and_right_never_lowers_confidence(conn, seed):
     t = NOW - timedelta(days=30)
     for _ in range(rng.randint(1, 25)):
         t += timedelta(hours=rng.choice([0.1, 1, 12, 48]))
-        record_word_attempt(conn, wid(conn, rng.choice(words)), "x", rng.random() < 0.6, ts=t.isoformat())
+        record = record_pick if rng.random() < 0.4 else record_word_attempt
+        record(conn, wid(conn, rng.choice(words)), "x", rng.random() < 0.6, ts=t.isoformat())
     later = t + timedelta(minutes=1)
     for target in words:
         before = word_confidence(conn, target, later)
-        for correct in (False, True):
+        for record, correct in [(r, c) for r in (record_word_attempt, record_pick) for c in (False, True)]:
             probe = sqlite3.connect(":memory:")  # record_word_attempt commits, so answer on a copy
             conn.backup(probe)
-            record_word_attempt(probe, wid(conn, target), "x", correct, ts=later.isoformat())
+            record(probe, wid(conn, target), "x", correct, ts=later.isoformat())
             after = word_confidence(probe, target, later)
             if correct:
                 assert after >= before - 1e-9, f"right answer lowered {target}: {before:.3f} -> {after:.3f}"

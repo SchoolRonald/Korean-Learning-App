@@ -28,6 +28,7 @@
       <input id="topic-name" placeholder="e.g. food, days of the week" autocomplete="off" maxlength="60">
       <button id="topic-go">Find words</button>
     </div>
+    <div id="topic-history" class="topic-history"></div>
     <div id="topic-result"></div>
   </div>
 </div>
@@ -39,10 +40,15 @@
   <div id="target"></div>
   <div id="target-roman"></div>
   <p id="meaning"></p>
-  <div id="typebox">
-    <div id="ghost" aria-hidden="true"></div>
-    <input id="answer" autocomplete="off" autocorrect="off" spellcheck="false">
+  <ol id="reps-done" class="reps"></ol>
+  <div class="rep-row">
+    <span class="rep-number" id="rep-number" hidden></span>
+    <div id="typebox">
+      <div id="ghost" aria-hidden="true"></div>
+      <input id="answer" autocomplete="off" autocorrect="off" spellcheck="false">
+    </div>
   </div>
+  <ol id="reps-todo" class="reps"></ol>
   <div>
     <button id="next" hidden>Next</button>
     <button id="known" hidden>I already know this word</button>
@@ -90,7 +96,7 @@ async function startBatch() {
 function startPhase(name) {
   phase = name;
   if (name === "type") {
-    queue = words.flatMap((w) => Array.from({ length: REPS }, (_, i) => ({ word: w, rep: i + 1 })));
+    queue = words.map((w) => ({ word: w, done: 0 }));
   } else if (name === "english") {
     queue = words.map((w) => ({ word: w }));
   } else {
@@ -124,7 +130,7 @@ function showItem() {
   $("result").replaceChildren();
   const left = `${queue.length} left in this step`;
   if (phase === "type") {
-    $("step").textContent = `Step 1 of 3: type over the gray word (${current.rep}/${REPS}), then space or Enter. ${left}.`;
+    $("step").textContent = `Step 1 of 3: type the word ${REPS} times, with space or Enter after each. ${left}.`;
     $("target").textContent = w.form;
     $("meaning").textContent = w.english;
     $("answer").placeholder = "";
@@ -141,8 +147,30 @@ function showItem() {
   }
   // Not in the fill-the-blank step: it would spell out the missing syllable.
   $("target-roman").replaceChildren(phase === "cloze" ? "" : romanLine(phase === "type" ? w.form : w.hangul));
+  renderReps();
   renderGhost();
   $("answer").focus();
+}
+
+function renderReps() {
+  const typing = phase === "type";
+  $("rep-number").hidden = !typing || current.done >= REPS;
+  if (!typing) {
+    $("reps-done").replaceChildren();
+    $("reps-todo").replaceChildren();
+    return;
+  }
+  const row = (number, text, className) => {
+    const li = el("li", "", `rep-row ${className}`);
+    li.append(el("span", `${number}`, "rep-number"), el("span", text, "rep-text"));
+    if (className === "done") li.append(el("span", "✓", "rep-check"));
+    return li;
+  };
+  const numbers = Array.from({ length: REPS }, (_, i) => i + 1);
+  $("reps-done").replaceChildren(...numbers.filter((n) => n <= current.done).map((n) => row(n, current.word.form, "done")));
+  $("reps-todo").replaceChildren(...numbers.filter((n) => n > current.done + 1).map((n) => row(n, "", "todo")));
+  $("rep-number").textContent = `${current.done + 1}`;
+  $("typebox").hidden = current.done >= REPS;
 }
 
 // Steps 1 and 3 draw the target in gray inside the box. The input's own text is transparent,
@@ -171,12 +199,67 @@ function renderGhost() {
   $("ghost").replaceChildren(...spans);
 }
 
+const squash = (text) => text.normalize("NFC").replace(/\s/g, "");
+
 function typingDone() {
-  if (phase !== "type" || waiting) return;
-  const squash = (t) => t.normalize("NFC").replace(/\s/g, "");
-  if (squash($("answer").value) !== squash(current.word.form)) return;
+  if (phase !== "type" || waiting || squash($("answer").value) !== squash(current.word.form)) return;
   waiting = true;
-  setTimeout(advance, 250);
+  const item = current;
+  // A moment for the Korean input method to finish before the box is cleared.
+  setTimeout(() => finishRep(item), 80);
+}
+
+function finishRep(item) {
+  if (current !== item || phase !== "type") return;
+  item.done += 1;
+  $("answer").value = "";
+  renderReps();
+  renderGhost();
+  const finished = item.done >= REPS;
+  $("result").replaceChildren(el("p", finished ? `✓ All ${REPS} done.` : `✓ ${item.done} of ${REPS}. Type it again.`, "correct"));
+  if (!finished) {
+    waiting = false;
+    $("answer").focus();
+    return;
+  }
+  setTimeout(() => {
+    if (current === item && phase === "type") advance();
+  }, 900);
+}
+
+function typoMessage(typed, target) {
+  if (/[A-Za-z]/.test(typed)) return "Your answer has English letters. Is the Korean keyboard on?";
+  const a = Array.from(typed);
+  const b = Array.from(target);
+  let i = 0;
+  while (i < b.length && a[i] === b[i]) i++;
+  if (i >= a.length) return `Not finished yet: syllable ${i + 1}, ${b[i]}, is missing.`;
+  if (i >= b.length) return `Too long: remove ${a.slice(i).join("")}.`;
+  return `Syllable ${i + 1}: expected ${b[i]}, you typed ${a[i]}.`;
+}
+
+function showTypo() {
+  const typed = squash($("answer").value);
+  const target = squash(current.word.form);
+  if (!typed || typed === target) return;
+  $("result").replaceChildren(el("p", `✗ ${typoMessage(typed, target)} Fix it and try again.`, "wrong typo"));
+  $("typebox").classList.remove("shake");
+  void $("typebox").offsetWidth;  // restarts the animation
+  $("typebox").classList.add("shake");
+}
+
+function typed() {
+  if (phase !== "type") return;
+  const value = $("answer").value;
+  // The space that ended the last try can land in the cleared box.
+  if (value && !value.trim()) {
+    $("answer").value = "";
+    renderGhost();
+    return;
+  }
+  $("result").querySelector(".typo")?.remove();
+  typingDone();
+  if (!waiting && value.endsWith(" ") && squash(value).length >= squash(current.word.form).length) showTypo();
 }
 
 async function checkAnswer() {
@@ -227,6 +310,7 @@ async function finishBatch() {
 
 function showFinished(learned) {
   phase = null;
+  renderReps();
   $("target").replaceChildren();
   $("target-roman").replaceChildren();
   $("meaning").textContent = "";
@@ -286,8 +370,11 @@ async function markKnown() {
 }
 
 function onSubmit() {
-  if (phase === "type") typingDone();
-  else if (phase && !waiting) checkAnswer();
+  if (phase === "type") {
+    if (waiting) return;
+    typingDone();
+    if (!waiting) showTypo();
+  } else if (phase && !waiting) checkAnswer();
 }
 
 $("answer").addEventListener("compositionstart", () => { composing = true; });
@@ -298,7 +385,7 @@ $("answer").addEventListener("compositionend", () => {
 });
 $("answer").addEventListener("input", () => {
   renderGhost();
-  if (!composing) typingDone();
+  if (!composing) typed();
 });
 onEnter($("answer"), onSubmit);
 $("next").addEventListener("click", () => { if (waiting) advance(); });
@@ -379,10 +466,18 @@ async function showTopic(name) {
       table.append(row);
     }
     $("topic-result").replaceChildren(...nodes, table);
+    showPastTopics(found.name);
   } catch (e) {
     $("topic-result").replaceChildren(el("p", e.message, "wrong"));
   }
   $("topic-go").disabled = false;
+}
+
+function showPastTopics(current) {
+  return drawTopicHistory($("topic-history"), current, (name) => {
+    $("topic-name").value = name;
+    showTopic(name);
+  });
 }
 
 async function showPicker(tab) {
@@ -396,6 +491,7 @@ async function showPicker(tab) {
   $("topic-go").addEventListener("click", () => showTopic($("topic-name").value.trim()));
   onEnter($("topic-name"), () => $("topic-go").click());
   const name = params.get("topic");
+  showPastTopics(name);
   if (name) {
     $("topic-name").value = name;
     await showTopic(name);

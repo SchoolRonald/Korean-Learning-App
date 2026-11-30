@@ -18,7 +18,7 @@ const MENU = [
   { label: "Settings", href: "/settings", right: true },
 ];
 
-const SETTINGS = { romanization: false, debugToggle: true };
+const SETTINGS = { romanization: false, debugToggle: true, multipleChoice: true };
 
 function setting(name) {
   try {
@@ -197,6 +197,26 @@ function findTopic(name) {
 
 const topicSummary = (t) => `${t.count} words for "${t.name}" (picked by AI, not validated)`;
 
+// Buttons for the topics asked for before. Their words are saved, so choosing one costs nothing
+// unless words were added since.
+async function drawTopicHistory(box, current, choose) {
+  let past;
+  try {
+    past = await api("/api/topics");
+  } catch {
+    return;
+  }
+  const buttons = past.map((t) => {
+    const b = el("button", t.name, "tab");
+    b.title = `${t.count} words`;
+    b.classList.toggle("on", t.name === current);
+    b.setAttribute("aria-pressed", `${t.name === current}`);
+    b.addEventListener("click", () => choose(t.name));
+    return b;
+  });
+  box.replaceChildren(...(buttons.length ? [el("span", "Earlier topics:", "muted"), ...buttons] : []));
+}
+
 function clearTopic() {
   topic = null;
   saveTopic(null);
@@ -216,8 +236,18 @@ async function applyTopic(name) {
   saveTopic(topic.name);
   $("topic").value = topic.name;
   const clear = el("button", "Clear topic");
-  clear.addEventListener("click", () => { clearTopic(); topicChanged(); });
+  clear.addEventListener("click", () => { clearTopic(); showTopicHistory(); topicChanged(); });
   $("topic-status").replaceChildren(el("span", ` ${topicSummary(topic)} `, "muted"), clear);
+}
+
+async function chooseTopic(name) {
+  await applyTopic(name);
+  showTopicHistory();
+  topicChanged();
+}
+
+function showTopicHistory() {
+  return drawTopicHistory($("topic-history"), topic && topic.name, chooseTopic);
 }
 
 async function initTopicFilter(onChange) {
@@ -230,19 +260,20 @@ async function initTopicFilter(onChange) {
   const status = el("span");
   status.id = "topic-status";
   $("topic-filter").className = "topic";
-  $("topic-filter").append(input, apply, status);
+  const past = el("div", "", "topic-history");
+  past.id = "topic-history";
+  $("topic-filter").append(input, apply, status, past);
 
-  const go = async () => {
+  const go = () => {
     const name = input.value.trim();
-    if (!name) return;
-    await applyTopic(name);
-    topicChanged();
+    if (name) chooseTopic(name);
   };
   apply.addEventListener("click", go);
   onEnter(input, go);
 
   const saved = savedTopic();
   if (saved) await applyTopic(saved);
+  showTopicHistory();
 }
 
 // A word with its meaning on hover (title) or click (shown in #hint, for touch screens).
@@ -351,7 +382,7 @@ async function refreshDebug(exclude) {
 
   const table = el("table");
   const head = el("tr");
-  for (const h of ["Word", "English", "Confidence", "Accuracy", "Time decay", "Answers since last right", "Streak", "Half-life"]) {
+  for (const h of ["Word", "English", "Confidence", "Accuracy", "Time decay", "Answers since last right", "Streak", "Half-life", "Pick credit"]) {
     head.append(el("th", h));
   }
   table.append(head);
@@ -375,6 +406,7 @@ async function refreshDebug(exclude) {
       el("td", w.hangul), el("td", w.english), conf, el("td", w.attempts ? pct(w.accuracy) : "-"),
       el("td", right ? `×${w.time_decay.toFixed(2)}` : "-"), el("td", since),
       el("td", `${w.streak}`), el("td", right ? `${w.half_life}d / ${w.half_life * d.answers_per_day} answers` : "-"),
+      el("td", w.picks ? pct(w.pick_credit) : "-"),
     );
     table.append(tr);
   }
@@ -386,7 +418,8 @@ async function refreshDebug(exclude) {
     el("p", "confidence = accuracy × time decay × answer decay. Accuracy = (correct + 1) / (attempts + 2). " +
       "Both decays count from your last correct answer and halve once per half-life: " +
       `1 day or ${d.answers_per_day} answers after a miss, doubling with each correct answer in a row. ` +
-      "So a wrong answer can only lower confidence, and a word never answered right is 0%.", "muted"),
+      "So a wrong answer can only lower confidence, and a word never answered right is 0%. Pick credit from " +
+      "multiple choice raises it toward 70%.", "muted"),
     el("p", pickNote + " Bold: the word just answered. Light red: decay from other answers.", "muted"),
     d.words.length ? table : el("p", "No learned words yet.", "muted"),
     d.words.length > rows.length ? el("p", `${d.words.length - rows.length} more words (see Stats).`, "muted") : el("span"),

@@ -141,6 +141,13 @@ def ranked_ids(conn, topic_id):
         (topic_id, CUTOFF))]
 
 
+def past_topics(conn):
+    """The topics asked for before that found words, newest first."""
+    return [{"id": r[0], "name": r[1], "count": r[2]} for r in conn.execute(
+        """SELECT t.id, t.name, count(*) FROM topics t JOIN topic_scores s ON s.topic_id = t.id
+           WHERE s.score >= ? GROUP BY t.id ORDER BY t.id DESC""", (CUTOFF,))]
+
+
 def topic_word_ids(conn, topic_id):
     """The topic's word ids, or None if there is no such topic."""
     if not conn.execute("SELECT 1 FROM topics WHERE id = ?", (topic_id,)).fetchone():

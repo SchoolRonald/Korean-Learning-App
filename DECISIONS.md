@@ -305,3 +305,23 @@ History:
 
 - The page no longer shows how the AI read the topic, because Jev returns only scores.
 - A change to the question wording or the cutoff needs a new run of `scripts/compare_topics.py`. Ask before you run it.
+
+## D-016: Multiple choice earns less confidence than typing
+
+- **Date:** 2026-11-29
+- **Status:** Accepted
+
+**Context:** Weak words now show as multiple choice in the spelling drill. Confidence (D-005) estimates whether the learner can spell a word. Picking a word shows only that the learner knows it when seeing it. The learner chose that a right pick still raises confidence, by much less than typing.
+
+**Decision:**
+
+1. Picks are saved in their own table, `word_picks`, not in `attempts`.
+2. They add pick credit toward a ceiling of 70% (see SPEC.md, Confidence). The constants are in `app/memory.py`.
+3. Words below 50% show as multiple choice.
+
+**Consequences:**
+
+- The rule of D-005 still holds: a right answer never lowers confidence, and a miss never raises it. The property test mixes picks and typed answers. Keep it passing.
+- Accuracy, fail rate and the mistake lists use typed answers only.
+- Something that counts all activity must include `word_picks`.
+

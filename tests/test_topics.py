@@ -188,6 +188,16 @@ def test_resolve_bad_name(conn, name):
         resolve(conn, name)
 
 
+def test_past_topics_are_listed_newest_first_without_empty_ones(conn, use_jev):
+    use_jev({"밥": 0.9, "학교": 0.9})
+    resolve(conn, "food")
+    resolve(conn, "places")
+    use_jev({})
+    with pytest.raises(TopicError):
+        resolve(conn, "planets")
+    assert [(t["name"], t["count"]) for t in topics.past_topics(conn)] == [("places", 2), ("food", 2)]
+
+
 def test_old_topics_table_is_replaced(db_file):
     c = connect(db_file)
     c.execute("CREATE TABLE topics (id INTEGER PRIMARY KEY, name TEXT, max_lesson INTEGER, interpretation TEXT, "

@@ -48,6 +48,13 @@ CREATE TABLE IF NOT EXISTS attempts (
     correct INTEGER NOT NULL,
     ts TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS word_picks (
+    id INTEGER PRIMARY KEY,
+    word_id INTEGER NOT NULL REFERENCES words(id),
+    choice TEXT NOT NULL,
+    correct INTEGER NOT NULL,
+    ts TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS sentence_word_verdicts (
     id INTEGER PRIMARY KEY,
     attempt_id INTEGER NOT NULL REFERENCES attempts(id),

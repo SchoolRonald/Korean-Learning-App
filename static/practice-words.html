@@ -12,9 +12,11 @@
 
 <div id="topic-filter"></div>
 <span class="muted" id="tally"></span>
+<label class="choice-switch"><input type="checkbox" id="multiple"> Multiple choice for weak words</label>
 
 <div id="prompt"></div>
 <input id="answer" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type the Korean">
+<div id="choices" class="word-choices" hidden></div>
 <div>
   <button id="check">Check</button>
   <button id="next">Next</button>
@@ -38,15 +40,71 @@ async function nextWord() {
   $("check").disabled = false;
   try {
     const exclude = word ? `&exclude=${word.id}` : "";
-    word = await api(`/api/next?${topicQuery()}${exclude}`);
+    const choices = setting("multipleChoice") ? "&choices=true" : "";
+    word = await api(`/api/next?${topicQuery()}${exclude}${choices}`);
     refreshDebug(word.id);
     $("prompt").textContent = word.english;
+    showAnswerMode();
   } catch (e) {
     word = null;
     $("prompt").textContent = "";
+    showAnswerMode();
     showError(e.message);
   }
-  $("answer").focus();
+}
+
+function showAnswerMode() {
+  const picking = Boolean(word && word.choices && setting("multipleChoice"));
+  $("choices").hidden = !picking;
+  $("answer").hidden = picking;
+  $("check").hidden = picking;
+  $("choices").replaceChildren(...(picking ? word.choices.map((choice, i) => {
+    const b = el("button", "", "word-choice");
+    b.dataset.choice = choice;
+    b.append(el("span", `${i + 1}`, "choice-key"), el("span", choice, "korean"));
+    b.addEventListener("click", () => pickChoice(choice));
+    return b;
+  }) : []));
+  if (!picking) $("answer").focus();
+  else document.activeElement?.blur();
+}
+
+function countAnswer(correct) {
+  total += 1;
+  if (correct) right += 1;
+  $("tally").textContent = `${right} / ${total} correct this session`;
+}
+
+async function pickChoice(choice) {
+  if (!word || answered) return;
+  answered = true;
+  let result;
+  try {
+    result = await api("/api/pick", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ word_id: word.id, choice }),
+    });
+  } catch (e) {
+    answered = false;
+    showError(e.message);
+    return;
+  }
+  countAnswer(result.correct);
+  const answer = result.syllables.map((s) => s.expected).join("");
+  for (const b of $("choices").children) {
+    b.disabled = true;
+    if (b.dataset.choice === word.choices.find((c) => c === (result.correct ? choice : answer))) b.classList.add("right");
+    else if (b.dataset.choice === choice) b.classList.add("picked-wrong");
+  }
+  $("feedback").replaceChildren(
+    el("p", result.correct ? "✓ Correct!" : `✗ Not quite. The answer is ${answer}.`, result.correct ? "correct" : "wrong"),
+    romanLine(answer),
+    el("p", `Confidence: ${pct(result.confidence_before)} → ${pct(result.confidence)}. ` +
+      "Picking counts for much less than typing.", "muted"),
+  );
+  refreshDebug();
+  $("next").focus();
 }
 
 async function checkAnswer() {
@@ -60,9 +118,7 @@ async function checkAnswer() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ word_id: word.id, answer }),
     });
-    total += 1;
-    if (result.correct) right += 1;
-    $("tally").textContent = `${right} / ${total} correct this session`;
+    countAnswer(result.correct);
     showResult(result);
     refreshDebug();
   } catch (e) {
@@ -98,6 +154,20 @@ function showResult(result) {
   $("feedback").replaceChildren(...parts);
 }
 
+$("multiple").checked = setting("multipleChoice");
+$("multiple").addEventListener("change", () => {
+  saveSetting("multipleChoice", $("multiple").checked);
+  // Turning it off lets this word be typed at once. Turning it on starts with the next word.
+  if (!answered) showAnswerMode();
+});
+document.addEventListener("keydown", (e) => {
+  if ($("choices").hidden || answered || e.target.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
+  const choice = $("choices").children[Number(e.key) - 1];
+  if (choice) {
+    e.preventDefault();
+    choice.click();
+  }
+});
 onEnter($("answer"), checkAnswer);
 $("check").addEventListener("click", checkAnswer);
 $("next").addEventListener("click", nextWord);

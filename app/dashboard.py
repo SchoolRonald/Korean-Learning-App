@@ -32,7 +32,7 @@ def set_goal(conn, target):
 
 
 def bucket(item):
-    if not item["attempts"]:
+    if not item["attempts"] and not item.get("picks"):
         return "never"
     if item["confidence"] >= STRONG:
         return "strong"
@@ -141,7 +141,7 @@ def dashboard(conn, tz_minutes=0, now=None):
     lessons = lesson_rows(words, points)
 
     answer_days = [local_date(r[0], tz_minutes) for r in conn.execute(
-        "SELECT ts FROM attempts UNION ALL SELECT ts FROM grammar_attempts")]
+        "SELECT ts FROM attempts UNION ALL SELECT ts FROM grammar_attempts UNION ALL SELECT ts FROM word_picks")]
     word_days = [local_date(r[0], tz_minutes) for r in conn.execute("SELECT learned_at FROM learned")]
     point_ids = {p["id"] for p in grammar.points()}
     point_days = [local_date(r[1], tz_minutes) for r in conn.execute(

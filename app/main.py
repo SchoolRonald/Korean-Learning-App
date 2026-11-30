@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.db import DB_PATH, connect, init_db
-from app.drill import grade_word, record_word_attempt
+from app.drill import CHOICE_BELOW, choices_for, grade_word, record_pick, record_word_attempt
 from app import ask, dashboard, grammar, jev, practice, profile
 from app.checker import answer_variants
 from app.learn import HANGUL, batch, cloze_check, course_map, english_ok, get_word, mark_learned, topic_words
@@ -18,7 +18,7 @@ from app.memory import ANSWERS_PER_DAY, in_scope, word_stats
 from app.scheduler import TOP_K, next_word, pick_pool
 from app.sentences import FOCUS_COUNT, NotReady, explain_sentence, focus_pool, get_sentence, grade_sentence, prefetch
 from app.stats import summary
-from app.topics import TopicError, ranked_ids, resolve, topic_word_ids
+from app.topics import TopicError, past_topics, ranked_ids, resolve, topic_word_ids
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
@@ -83,6 +83,11 @@ async def revalidate(request, call_next):
 class WordAnswer(BaseModel):
     word_id: int
     answer: str
+
+
+class WordPick(BaseModel):
+    word_id: int
+    choice: str = Field(max_length=100)
 
 
 class LearnCheck(BaseModel):
@@ -200,12 +205,27 @@ def health():
 
 
 @app.get("/api/next")
-def api_next(exclude: int | None = None, topic: int | None = None):
+def api_next(exclude: int | None = None, topic: int | None = None, choices: bool = False):
     word = next_word(db(), exclude=exclude, topic_ids=scope_ids(topic))
     if word is None:
         where = " in this topic" if topic is not None else ""
         raise HTTPException(404, f"No learned words{where} yet. Learn some first in Learn > Words.")
-    return {"id": word["id"], "english": word["english"], "lesson": word["lesson"]}
+    options = choices_for(db(), word["id"]) if choices and word["confidence"] < CHOICE_BELOW else None
+    return {"id": word["id"], "english": word["english"], "lesson": word["lesson"], "choices": options}
+
+
+def word_confidence(word_id):
+    return next(w["confidence"] for w in word_stats(db()) if w["id"] == word_id)
+
+
+@app.post("/api/pick")
+def api_pick(body: WordPick):
+    result = grade_word(db(), body.word_id, body.choice)
+    if result is None:
+        raise HTTPException(404, "Unknown word")
+    before = word_confidence(body.word_id)
+    record_pick(db(), body.word_id, body.choice, result["correct"])
+    return {**result, "confidence_before": before, "confidence": word_confidence(body.word_id)}
 
 
 @app.post("/api/answer")
@@ -306,6 +326,11 @@ def api_dashboard(tz: int = Query(0, ge=-14 * 60, le=14 * 60)):
 def api_dashboard_goal(body: GoalChange):
     dashboard.set_goal(db(), body.target)
     return {"target": body.target}
+
+
+@app.get("/api/topics")
+def api_past_topics():
+    return past_topics(db())
 
 
 @app.post("/api/topics")

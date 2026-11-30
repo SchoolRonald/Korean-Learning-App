@@ -129,6 +129,26 @@ td.num, th.num { text-align: right; }
 .progress-bar { height: 0.6rem; background: #eee; border-radius: 4px; overflow: hidden; }
 .progress-bar span { display: block; height: 100%; background: #1a7f37; }
 .finish-links { display: flex; gap: 1.5rem; }
+.topic-history { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-top: 0.4rem; }
+.choice-switch { float: right; font-size: 0.9rem; color: #444; }
+.word-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.word-choice { display: flex; align-items: center; gap: 0.75rem; margin: 0; padding: 0.8rem 1rem; background: #fff;
+               border: 1px solid #aaa; border-radius: 8px; cursor: pointer; text-align: left; color: inherit; }
+.word-choice:hover:enabled { border-color: #0b6e99; background: #f5f9fd; }
+.word-choice .korean { font-size: 1.6rem; }
+.word-choice.right { background: #eaf6ec; border: 2px solid #1a7f37; }
+.word-choice.picked-wrong { background: #fdecea; border: 2px solid #c62828; }
+.choice-key { font-size: 0.8rem; color: #666; border: 1px solid #ccc; border-radius: 4px; padding: 0 0.45rem; }
+.reps { list-style: none; margin: 0; padding: 0; }
+.rep-row { display: flex; align-items: center; gap: 0.75rem; margin: 0.4rem 0; }
+.rep-row #typebox { flex: 1; }
+.rep-number { flex: none; width: 1.25rem; text-align: center; color: #666; font-size: 0.9rem; }
+.rep-text { flex: 1; min-height: 2.1rem; padding: 0.4rem; font-size: 1.5rem; line-height: 1.4; border-radius: 3px; }
+.rep-row.done .rep-text { background: #eaf6ec; border: 1px solid #1a7f37; color: #1a7f37; }
+.rep-row.todo .rep-text { border: 1px dashed #ccc; }
+.rep-check { color: #1a7f37; font-size: 1.4rem; font-weight: bold; }
+.shake { animation: shake 0.3s; }
+@keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 .romanization { font-family: system-ui, sans-serif; font-size: 0.9rem; font-weight: normal; letter-spacing: normal; color: #666; }
 .setting { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.75rem 0; border-bottom: 1px solid #eee; cursor: pointer; }
 .setting input { width: 1.1rem; height: 1.1rem; margin-top: 0.2rem; }
