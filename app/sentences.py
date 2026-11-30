@@ -91,7 +91,7 @@ GRADE_SCHEMA = {
 CANDIDATES = """SELECT s.id, s.english, s.korean_ref, s.word_ids, s.tokens, s.grammar,
        (SELECT max(ts) FROM attempts a WHERE a.kind = 'sentence' AND a.ref_id = s.id)
 FROM sentences s
-WHERE s.id IS NOT ? AND s.grammar IS NOT NULL
+WHERE s.id IS NOT ? AND s.grammar IS NOT NULL AND s.reported IS NULL
 ORDER BY s.id"""
 
 
@@ -470,8 +470,8 @@ def record_verdicts(conn, attempt_id, answer, words, points, word_ok, point_ok, 
 
 def grade_sentence(conn, sentence_id, answer):
     """Grade a translation. Returns None if the sentence does not exist."""
-    row = conn.execute("SELECT english, korean_ref, tokens, word_ids, grammar FROM sentences WHERE id = ?",
-                       (sentence_id,)).fetchone()
+    row = conn.execute("""SELECT english, korean_ref, tokens, word_ids, grammar FROM sentences
+                          WHERE id = ? AND reported IS NULL""", (sentence_id,)).fetchone()
     if row is None:
         return None
     english, reference, tokens = row[0], row[1], json.loads(row[2]) if row[2] else None
@@ -501,11 +501,12 @@ def grade_sentence(conn, sentence_id, answer):
 
     ts = now_iso()
     cur = conn.execute(
-        "INSERT INTO attempts (kind, ref_id, answer, correct, ts) VALUES ('sentence', ?, ?, ?, ?)",
-        (sentence_id, answer, int(verdict == "correct"), ts),
+        "INSERT INTO attempts (kind, ref_id, answer, correct, ts, graded_by) VALUES ('sentence', ?, ?, ?, ?, ?)",
+        (sentence_id, answer, int(verdict == "correct"), ts, graded_by),
     )
     conn.commit()
-    record_verdicts(conn, cur.lastrowid, answer, words, points, word_ok, point_ok, ts)
-    return {"verdict": verdict, "reason": reason, "reference": reference, "graded_by": graded_by,
+    attempt_id = cur.lastrowid
+    record_verdicts(conn, attempt_id, answer, words, points, word_ok, point_ok, ts)
+    return {"attempt_id": attempt_id, "verdict": verdict, "reason": reason, "reference": reference, "graded_by": graded_by,
             "words": [{**w, "correct": word_ok[w["id"]]} for w in words],
             "grammar": [{"id": p["id"], "title": p["title"], "correct": point_ok[p["id"]]} for p in points]}

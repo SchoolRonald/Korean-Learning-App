@@ -201,6 +201,12 @@ def mark_learned(conn, point_id):
     conn.commit()
 
 
+def unmark_learned(conn, point_id):
+    get_point(point_id)
+    conn.execute("DELETE FROM grammar_learned WHERE point_id = ?", (point_id,))
+    conn.commit()
+
+
 def source_view(point):
     _, sources = curriculum()
     entries = []

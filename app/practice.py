@@ -310,7 +310,7 @@ def batch_lock(point_id):
 
 def unchecked_items(conn, point_id):
     return [r["id"] for r in conn.execute(
-        """SELECT i.id FROM grammar_items i WHERE i.point_id = ? AND i.checked IS NULL
+        """SELECT i.id FROM grammar_items i WHERE i.point_id = ? AND i.checked IS NULL AND i.reported IS NULL
            AND NOT EXISTS (SELECT 1 FROM grammar_attempts a WHERE a.item_id = i.id)""", (point_id,))]
 
 
@@ -321,7 +321,7 @@ def servable(row):
 
 
 def unseen_items(conn, point_id, item_type=None):
-    query = """SELECT i.* FROM grammar_items i WHERE i.point_id = ?
+    query = """SELECT i.* FROM grammar_items i WHERE i.point_id = ? AND i.reported IS NULL
                AND NOT EXISTS (SELECT 1 FROM grammar_attempts a WHERE a.item_id = i.id)"""
     args = [point_id]
     if item_type:
@@ -369,6 +369,14 @@ def drill_classes(conn, point_id):
     return TAUGHT_AFTER_BASICS + irregular
 
 
+def reported_drills(conn, point_id):
+    """The (verb, ending) conjugation drills the learner reported, which are never made again."""
+    prompts = (json.loads(r[0]) for r in conn.execute(
+        "SELECT prompt FROM grammar_items WHERE point_id = ? AND type = 'conjugate' AND reported IS NOT NULL",
+        (point_id,)))
+    return {(p["verb"], p["ending"]) for p in prompts}
+
+
 def conjugate_item(conn, point, rng=random):
     """A conjugation drill made by the engine, not the AI: free, exact, and never repeats a batch."""
     spec = CONJ_POINTS[point["id"]]
@@ -376,12 +384,15 @@ def conjugate_item(conn, point, rng=random):
     classes = drill_classes(conn, point["id"])
     endings = list(spec["endings"])
     rng.shuffle(endings)
+    reported = reported_drills(conn, point["id"])
     for ending in endings:
         adjective = True if ending in conjugate.ADJECTIVE_ONLY else False if ending in conjugate.VERB_ONLY else None
         candidates = verbs.drill_verbs(conn, position, classes, adjective, rng)
         learned = [v for v in candidates if v["learned"]]
         rng.shuffle(candidates)
         for verb in (rng.sample(learned, min(len(learned), 3)) if learned else []) + candidates:
+            if (verb["hangul"], ending) in reported:
+                continue
             try:
                 forms = conjugate.conjugate(verb["hangul"], verb["class"], ending, verb["adjective"])
             except conjugate.ConjugationError:
@@ -497,17 +508,19 @@ def grade(conn, item_id, answer, source="practice"):
             graded_by = "llm"
 
     before = point_confidence(conn, point["id"])
-    record(conn, point["id"], item_id, source, answer, verdict)
-    return {"verdict": verdict, "correct": verdict == "correct", "reason": reason, "answers": answers,
+    attempt_id = record(conn, point["id"], item_id, source, answer, verdict, graded_by=graded_by)
+    return {"attempt_id": attempt_id, "verdict": verdict, "correct": verdict == "correct", "reason": reason, "answers": answers,
             "graded_by": graded_by, "confidence_before": before, "confidence": point_confidence(conn, point["id"])}
 
 
-def record(conn, point_id, item_id, source, answer, verdict, ts=None):
-    conn.execute(
-        "INSERT INTO grammar_attempts (point_id, item_id, source, answer, verdict, correct, ts) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (point_id, item_id, source, answer, verdict, int(verdict == "correct"), ts or now_iso()),
+def record(conn, point_id, item_id, source, answer, verdict, ts=None, graded_by=None):
+    cur = conn.execute(
+        """INSERT INTO grammar_attempts (point_id, item_id, source, answer, verdict, correct, ts, graded_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        (point_id, item_id, source, answer, verdict, int(verdict == "correct"), ts or now_iso(), graded_by),
     )
     conn.commit()
+    return cur.lastrowid
 
 
 def point_stats(conn, now=None, learned_only=True):

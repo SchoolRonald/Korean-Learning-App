@@ -135,6 +135,20 @@ CREATE TABLE IF NOT EXISTS ask_messages (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ask_messages_chat ON ask_messages (chat_id);
+CREATE TABLE IF NOT EXISTS meaning_attempts (
+    id INTEGER PRIMARY KEY,
+    word_id INTEGER NOT NULL REFERENCES words(id),
+    answer TEXT NOT NULL,
+    correct INTEGER NOT NULL,
+    ts TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS corrections (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,
+    ref_id INTEGER,
+    before TEXT NOT NULL,
+    ts TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -160,7 +174,8 @@ def init_db(conn):
         conn.execute("ALTER TABLE sentences ADD COLUMN tokens TEXT")
     if "grammar" not in columns:
         conn.execute("ALTER TABLE sentences ADD COLUMN grammar TEXT")
-    item_columns = {r[1] for r in conn.execute("PRAGMA table_info(grammar_items)")}
-    if "checked" not in item_columns:
-        conn.execute("ALTER TABLE grammar_items ADD COLUMN checked TEXT")
+    for table, column in (("grammar_items", "checked"), ("grammar_items", "reported"), ("sentences", "reported"),
+                          ("attempts", "graded_by"), ("grammar_attempts", "graded_by")):
+        if column not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
     conn.commit()

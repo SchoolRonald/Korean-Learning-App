@@ -10,9 +10,9 @@ from pydantic import BaseModel, Field
 
 from app.db import DB_PATH, connect, init_db
 from app.drill import CHOICE_BELOW, choices_for, grade_word, record_pick, record_word_attempt
-from app import ask, dashboard, grammar, jev, practice, profile
+from app import ask, corrections, daily, dashboard, grammar, jev, practice, profile, recall
 from app.checker import answer_variants
-from app.learn import HANGUL, batch, cloze_check, course_map, english_ok, get_word, mark_learned, topic_words, word_meanings
+from app.learn import HANGUL, batch, cloze_check, course_map, english_ok, get_word, mark_learned, topic_words, unmark_learned, word_meanings
 from app.llm import LLMError, usage_summary
 from app.memory import ANSWERS_PER_DAY, in_scope, word_stats
 from app.scheduler import TOP_K, next_word, pick_pool
@@ -101,6 +101,18 @@ class LearnDone(BaseModel):
     word_id: int
 
 
+class Attempt(BaseModel):
+    attempt_id: int
+
+
+class SentenceReport(BaseModel):
+    sentence_id: int
+
+
+class ItemReport(BaseModel):
+    item_id: int
+
+
 class TopicRequest(BaseModel):
     name: str
 
@@ -167,7 +179,10 @@ PAGES = {
     "/practice/words": "practice-words.html",
     "/practice/sentences": "practice-sentences.html",
     "/practice/grammar": "practice-grammar.html",
+    "/practice/meanings": "practice-meanings.html",
+    "/practice/daily": "practice-daily.html",
     "/progress": "progress.html",
+    "/progress/words": "word-list.html",
     "/settings": "settings.html",
 }
 
@@ -277,6 +292,88 @@ def api_learn_done(body: LearnDone):
         raise HTTPException(404, "Unknown word")
     mark_learned(db(), body.word_id)
     return {"ok": True}
+
+
+@app.post("/api/learn/undo")
+def api_learn_undo(body: LearnDone):
+    if get_word(db(), body.word_id) is None:
+        raise HTTPException(404, "Unknown word")
+    unmark_learned(db(), body.word_id)
+    return {"ok": True}
+
+
+@app.get("/api/words")
+def api_words():
+    meanings = recall.meaning_stats(db())
+    fields = ("id", "hangul", "english", "lesson", "learned", "attempts", "confidence")
+    return [{**{k: w[k] for k in fields},
+             "meaning_confidence": meanings.get(w["id"], {}).get("confidence", 0.0)}
+            for w in word_stats(db())]
+
+
+@app.get("/api/recall/next")
+def api_recall_next(exclude: int | None = None, topic: int | None = None):
+    word = recall.next_word(db(), exclude=exclude, topic_ids=scope_ids(topic))
+    if word is None:
+        where = " in this topic" if topic is not None else ""
+        raise HTTPException(404, f"No learned words{where} yet. Learn some first in Learn > Words.")
+    return {"id": word["id"], "hangul": word["hangul"], "lesson": word["lesson"]}
+
+
+@app.post("/api/recall/answer")
+def api_recall_answer(body: WordAnswer):
+    result = recall.grade(db(), body.word_id, body.answer)
+    if result is None:
+        raise HTTPException(404, "Unknown word")
+    return result
+
+
+def correction_call(fn, *args):
+    try:
+        return fn(*args)
+    except corrections.CorrectionError as e:
+        raise HTTPException(e.status, str(e))
+
+
+@app.post("/api/recall/accept")
+def api_recall_accept(body: Attempt):
+    word_id = correction_call(corrections.accept_meaning, db(), body.attempt_id)
+    return {"confidence": recall.meaning_confidence(db(), word_id)}
+
+
+@app.post("/api/sentence/accept")
+def api_sentence_accept(body: Attempt):
+    correction_call(corrections.accept_sentence, db(), body.attempt_id)
+    return {"ok": True}
+
+
+@app.post("/api/sentence/report")
+def api_sentence_report(body: SentenceReport):
+    correction_call(corrections.report_sentence, db(), body.sentence_id)
+    return {"ok": True}
+
+
+@app.post("/api/grammar/accept")
+def api_grammar_accept(body: Attempt):
+    point_id = correction_call(corrections.accept_grammar, db(), body.attempt_id)
+    return {"confidence": practice.point_confidence(db(), point_id)}
+
+
+@app.post("/api/grammar/report")
+def api_grammar_report(body: ItemReport):
+    correction_call(corrections.report_item, db(), body.item_id)
+    return {"ok": True}
+
+
+@app.post("/api/grammar/unlearn")
+def api_grammar_unlearn(body: GrammarPoint):
+    grammar_call(grammar.unmark_learned, db(), body.point)
+    return {"ok": True}
+
+
+@app.get("/api/daily")
+def api_daily(tz: int = Query(0, ge=-14 * 60, le=14 * 60)):
+    return daily.daily(db(), tz)
 
 
 @app.get("/api/sentence")

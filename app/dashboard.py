@@ -32,6 +32,18 @@ def set_goal(conn, target):
     conn.commit()
 
 
+def answer_days(conn, tz_minutes):
+    """The local day of every answer of any kind."""
+    return [local_date(r[0], tz_minutes) for r in conn.execute(
+        """SELECT ts FROM attempts UNION ALL SELECT ts FROM grammar_attempts
+           UNION ALL SELECT ts FROM word_picks UNION ALL SELECT ts FROM meaning_attempts""")]
+
+
+def goal_progress(conn, tz_minutes=0, now=None):
+    today = local_date(now or datetime.now(timezone.utc), tz_minutes)
+    return {"target": get_goal(conn), "today": answer_days(conn, tz_minutes).count(today)}
+
+
 def bucket(item):
     if not item["attempts"] and not item.get("picks"):
         return "never"
@@ -128,13 +140,11 @@ def dashboard(conn, tz_minutes=0, now=None):
     learned_points = [p for p in points if p["learned"]]
     lessons = lesson_rows(words, points)
 
-    answer_days = [local_date(r[0], tz_minutes) for r in conn.execute(
-        "SELECT ts FROM attempts UNION ALL SELECT ts FROM grammar_attempts UNION ALL SELECT ts FROM word_picks")]
     word_days = [local_date(r[0], tz_minutes) for r in conn.execute("SELECT learned_at FROM learned")]
     point_ids = {p["id"] for p in grammar.points()}
     point_days = [local_date(r[1], tz_minutes) for r in conn.execute(
         "SELECT point_id, learned_at FROM grammar_learned") if r[0] in point_ids]
-    answers = Counter(answer_days)
+    answers = Counter(answer_days(conn, tz_minutes))
     learned = Counter(word_days + point_days)
 
     goal = {"target": get_goal(conn), "today": answers[today]}

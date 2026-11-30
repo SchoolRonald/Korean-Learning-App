@@ -183,6 +183,12 @@ def get_word(conn, word_id):
     return conn.execute("SELECT hangul, english FROM words WHERE id = ?", (word_id,)).fetchone()
 
 
+def unmark_learned(conn, word_id):
+    """Takes a word out of practice. Its answers are kept, so learning it again brings them back."""
+    conn.execute("DELETE FROM learned WHERE word_id = ?", (word_id,))
+    conn.commit()
+
+
 def mark_learned(conn, word_id, ts=None):
     conn.execute("INSERT OR IGNORE INTO learned (word_id, learned_at) VALUES (?, ?)", (word_id, ts or now_iso()))
     conn.commit()
