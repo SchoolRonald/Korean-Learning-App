@@ -275,7 +275,7 @@ The server removes any example, or "right" sentence in Common mistakes, with a s
 
 **No waiting between points**: when a point opens, the server writes the next unlearned point's lesson in the background. Usually it is ready when the learner gets there. A lock makes sure the page and the background job never write the same lesson twice.
 
-**Working indicator**: while the AI writes anything (a lesson, another explanation, an answer), the page shows a spinner, what is being written, and the seconds so far.
+**Working indicator**: while the AI writes anything (a lesson, another explanation, an answer), the page shows a spinner, what is being written, and the seconds so far. The two long waits, for a new lesson and for a practice item, use a large highlighted box below the title (on Learn Grammar practice, below "Back to the lesson").
 
 ### Adapting the explanation
 

@@ -69,18 +69,19 @@ async function nextItem() {
   }
   current.item = null;
   current.done = false;
-  $("feedback").replaceChildren(spinner("Getting a practice item. The first set for a point can take up to a minute."));
+  $("feedback").replaceChildren();
+  $("drill-status").replaceChildren(bigSpinner("Getting a practice item. The first set for a point can take up to a minute."));
   let item;
   try {
     item = await api(url);
   } catch (e) {
     if (drill !== current) return;
-    $("feedback").replaceChildren();
+    $("drill-status").replaceChildren();
     current.failed(e);
     return;
   }
   if (drill !== current) return;
-  $("feedback").replaceChildren();
+  $("drill-status").replaceChildren();
   $("drill").hidden = false;
   renderItem(item);
 }

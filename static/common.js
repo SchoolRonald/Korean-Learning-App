@@ -110,6 +110,12 @@ function spinner(message) {
   return box;
 }
 
+function bigSpinner(message) {
+  const box = spinner(message);
+  box.classList.add("big");
+  return box;
+}
+
 // "Why is this wrong?": Haiku explains an answer Jev marked wrong. The grade itself stays as it is.
 function whyButton(path, body) {
   const box = el("div", "", "why");

@@ -31,6 +31,8 @@
     </div>
   </div>
 
+  <div id="lesson-status"></div>
+
   <div id="reader" hidden>
     <div class="versions" id="versions"></div>
     <div class="progress-dots" id="dots"></div>
@@ -67,6 +69,7 @@
 
 <div id="practice-view" hidden>
   <p><button id="back-to-lesson" class="tab">← Back to the lesson</button></p>
+  <div id="drill-status"></div>
   <div id="drill" hidden></div>
 </div>
 
@@ -157,7 +160,7 @@ function showLearned(learned) {
 }
 
 async function loadMainLesson() {
-  $("feedback").replaceChildren(spinner(
+  $("lesson-status").replaceChildren(bigSpinner(
     "Writing the lesson for this point. This can take up to a minute the first time. After that it is saved."));
   let data;
   try {
@@ -165,10 +168,10 @@ async function loadMainLesson() {
   } catch (e) {
     const again = el("button", "Try again");
     again.addEventListener("click", loadMainLesson);
-    $("feedback").replaceChildren(el("p", e.message, "wrong"), again);
+    $("lesson-status").replaceChildren(el("p", e.message, "wrong"), again);
     return;
   }
-  $("feedback").replaceChildren();
+  $("lesson-status").replaceChildren();
   const main = { key: "lesson", label: "Original", data };
   versions.unshift(main);
   $("reader").hidden = false;
@@ -323,13 +326,13 @@ function startPractice() {
       }
     },
     finished: finishPoint,
-    failed: (e) => showError(e.message),
+    failed: (e) => $("drill-status").replaceChildren(el("p", e.message, "wrong")),
   });
 }
 
 function backToLesson() {
   drill = null;
-  $("feedback").replaceChildren();
+  $("drill-status").replaceChildren();
   show("lesson-view");
 }
 
