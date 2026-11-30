@@ -1,6 +1,8 @@
+import logging
+
 import pytest
 
-from app import llm
+from app import jev, llm
 
 
 class NoKeyClient:
@@ -13,6 +15,9 @@ class NoKeyClient:
 def no_real_ai(monkeypatch):
     """Tests never reach the real API, even with a key in .env. Tests that need AI output
     install their own fake client or fake call_json on top of this."""
+    monkeypatch.setattr(llm.log, "handlers",
+                        [h for h in llm.log.handlers if not isinstance(h, logging.FileHandler)])
+    monkeypatch.setattr(jev, "_paused_until", 0.0)
     monkeypatch.setattr(llm, "_client", None)
     monkeypatch.setattr(llm.anthropic, "Anthropic", lambda *args, **kwargs: NoKeyClient())
     monkeypatch.delenv("JEV_API_KEY", raising=False)

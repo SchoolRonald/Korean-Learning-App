@@ -109,3 +109,27 @@ def test_sentences_use_jev_for_non_exact_answers(client, jev_api, monkeypatch):
     monkeypatch.setattr(sentences, "call_json", lambda *a, **k: {"verdict": "incorrect", "reason": "Use 저는."})
     why = client.post("/api/sentence/why", json={"sentence_id": cur.lastrowid, "answer": "제가 학생이에요."}).json()
     assert why == {"verdict": "incorrect", "reason": "Use 저는.", "llm": why["llm"]}
+
+
+def test_a_reply_that_is_not_json_raises_a_jev_error(jev_api, monkeypatch):
+    class NotJson(Response):
+        def json(self):
+            raise ValueError("not JSON")
+
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: NotJson(200, "<html>"))
+    with pytest.raises(jev.JevError):
+        jev.judge("Translate", "x", ["y"], "z")
+
+
+def test_grading_skips_jev_right_after_an_outage(jev_api, monkeypatch):
+    calls = []
+
+    def fail(*args, **kwargs):
+        calls.append(1)
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(httpx, "post", fail)
+    for _ in range(3):
+        with pytest.raises(jev.JevError):
+            jev.judge("Translate", "x", ["y"], "z")
+    assert len(calls) == 1

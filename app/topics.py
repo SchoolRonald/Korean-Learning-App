@@ -99,17 +99,27 @@ def score(name, words):
 
 
 def score_missing(conn, topic_id, name):
-    """Scores the words that have no score yet: all of them for a new topic, later only added words.
-    Nothing is saved unless every word gets a score."""
+    """Scores the words that have no score yet: all of them for a new topic (topic_id None), later
+    only added words. No write happens here, so the database stays free during the AI calls."""
     words = [tuple(r) for r in conn.execute(
         """SELECT id, hangul, english FROM words w WHERE NOT EXISTS
            (SELECT 1 FROM topic_scores s WHERE s.topic_id = ? AND s.word_id = w.id) ORDER BY id""",
         (topic_id,))]
-    if not words:
-        return
-    scores = score(name, words)
+    return score(name, words) if words else {}
+
+
+def find_topic(conn, name):
+    row = conn.execute("SELECT id FROM topics WHERE name = ?", (name,)).fetchone()
+    return row[0] if row else None
+
+
+def save_scores(conn, name, scores):
+    conn.execute("INSERT OR IGNORE INTO topics (name, created_at) VALUES (?, ?)", (name, now_iso()))
+    topic_id = find_topic(conn, name)
     conn.executemany("INSERT OR REPLACE INTO topic_scores (topic_id, word_id, score) VALUES (?, ?, ?)",
                      [(topic_id, word_id, p) for word_id, p in scores.items()])
+    conn.commit()
+    return topic_id
 
 
 def resolve(conn, name):
@@ -120,14 +130,10 @@ def resolve(conn, name):
     if not conn.execute("SELECT 1 FROM words").fetchone():
         raise TopicError("No words are loaded.")
     with _lock:
-        try:
-            conn.execute("INSERT OR IGNORE INTO topics (name, created_at) VALUES (?, ?)", (name, now_iso()))
-            topic_id = conn.execute("SELECT id FROM topics WHERE name = ?", (name,)).fetchone()[0]
-            score_missing(conn, topic_id, name)
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
+        topic_id = find_topic(conn, name)
+        scores = score_missing(conn, topic_id, name)
+        if topic_id is None or scores:
+            topic_id = save_scores(conn, name, scores)
     count = len(topic_word_ids(conn, topic_id))
     if not count:
         raise TopicError(f'No "{name}" words found. Try another topic.')

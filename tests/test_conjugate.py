@@ -149,3 +149,22 @@ def test_detect_class_from_dictionary_forms(word, listed, cls):
 
 def test_detect_class_gives_up_when_forms_do_not_match():
     assert detect_class("돕다", ["돕어"]) is None
+
+
+@pytest.mark.parametrize("word, expected", [
+    ("원하다", "안 원해요"), ("못하다", "안 못해요"), ("정하다", "안 정해요"), ("일하다", "일 안 해요"),
+    ("말하다", "말 안 해요"), ("공부하다", "공부 안 해요"), ("좋아하다", "안 좋아해요"),
+])
+def test_an_splits_only_a_real_noun_from_hada(word, expected):
+    assert conjugate(word, "하다", "neg_an")[0] == expected
+
+
+@pytest.mark.parametrize("word, cls", [("알다", "ㄹ"), ("있다", "regular")])
+@pytest.mark.parametrize("ending", ["neg_an", "neg_ji"])
+def test_words_negated_by_another_word_are_not_drilled_negative(word, cls, ending):
+    with pytest.raises(ConjugationError):
+        conjugate(word, cls, ending)
+
+
+def test_puda_drops_its_vowel():
+    assert conjugate("푸다", "regular", "present") == ["퍼요"]

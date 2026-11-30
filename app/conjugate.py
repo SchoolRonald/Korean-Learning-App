@@ -6,6 +6,10 @@ V = {"ㅏ": 0, "ㅐ": 1, "ㅑ": 2, "ㅒ": 3, "ㅓ": 4, "ㅔ": 5, "ㅕ": 6, "ㅖ"
      "ㅛ": 12, "ㅜ": 13, "ㅝ": 14, "ㅞ": 15, "ㅟ": 16, "ㅠ": 17, "ㅡ": 18, "ㅢ": 19, "ㅣ": 20}
 T = {"": 0, "ㄴ": 4, "ㄷ": 7, "ㄹ": 8, "ㅂ": 17, "ㅅ": 19, "ㅆ": 20, "ㅎ": 27}
 BRIGHT = {V["ㅏ"], V["ㅑ"], V["ㅗ"], V["ㅘ"], V["ㅛ"]}
+# One-syllable nouns that 안 can split from 하다 (일 안 해요). Other one-syllable stems are part of the verb.
+SPLIT_NOUNS = {"일", "말", "밥", "욕"}
+# Their usual negatives are other words (몰라요, 없어요), so they are not drilled with 안 or -지 않다.
+NEGATED_BY_ANOTHER_WORD = {"알다", "있다"}
 
 CLASSES = ["regular", "하다", "아니다", "ㄷ", "ㅂ", "ㅅ", "ㅎ", "르", "으", "ㄹ"]
 
@@ -78,6 +82,8 @@ def infinitive(stem, cls):
     head = stem[:-1]
     if cls == "하다":
         return [head + "해"]
+    if stem == "푸":
+        return ["퍼"]
     if cls == "아니다":
         return [stem + "어"]
     if cls == "ㄷ":
@@ -164,6 +170,8 @@ def conjugate(dictionary_form, cls, ending, adjective=False):
         if ending not in ANIDA:
             raise ConjugationError(f"아니다 has no {ENDINGS[ending]} form")
         return ANIDA[ending]
+    if ending in ("neg_an", "neg_ji") and dictionary_form in NEGATED_BY_ANOTHER_WORD:
+        raise ConjugationError(f"{dictionary_form} is negated with another word")
     forms = infinitive(stem, cls)
     if ending == "present":
         return [f + "요" for f in forms]
@@ -188,8 +196,10 @@ def conjugate(dictionary_form, cls, ending, adjective=False):
         return [with_final(opened, T["ㄴ"])]
     if ending == "neg_an":
         noun = stem[:-1]
-        # 공부하다 is noun + 하다, so 안 goes before 하다. 좋아하다 (좋아 + 하다) and 하다-adjectives take 안 in front.
-        if cls == "하다" and noun and not adjective and not noun.endswith(("아", "어")):
+        # 공부하다 is noun + 하다, so 안 goes before 하다. 좋아하다 (좋아 + 하다), 원하다 (원 is not a word
+        # on its own) and 하다-adjectives take 안 in front.
+        separable = (len(noun) > 1 and not noun.endswith(("아", "어"))) or noun in SPLIT_NOUNS
+        if cls == "하다" and separable and not adjective:
             return [f"{noun} 안 해요"]
         return [f"안 {f}요" for f in forms]
     suffix = {"neg_ji": "지 않아요", "go": "고", "go_sipda": "고 싶어요", "go_itda": "고 있어요"}[ending]

@@ -287,3 +287,31 @@ def test_api_topics(client, conn, fake):
     assert client.get("/api/stats", params={"topic": 999}).status_code == 404
     assert client.post("/api/topics", json={"name": "music"}).status_code == 503
     assert client.post("/api/topics", json={"name": ""}).status_code == 404
+
+
+def test_other_answers_can_be_saved_while_a_topic_is_scored(conn, db_file, monkeypatch):
+    other = connect(db_file)
+    other.execute("PRAGMA busy_timeout = 0")
+    saved = []
+
+    def score_while_saving(name, words):
+        mark_learned(other, wid(conn, "물"))
+        saved.append(True)
+        return {word_id: 1.0 for word_id, _, _ in words}
+
+    monkeypatch.setattr(topics, "score", score_while_saving)
+    assert resolve(conn, "food")["count"] == 5 and saved
+
+
+def test_other_answers_can_be_saved_while_a_topic_is_scored(conn, db_file, monkeypatch):
+    other = connect(db_file)
+    other.execute("PRAGMA busy_timeout = 0")
+    saved = []
+
+    def score_while_saving(name, words):
+        mark_learned(other, wid(conn, "물"))
+        saved.append(True)
+        return {word_id: 1.0 for word_id, _, _ in words}
+
+    monkeypatch.setattr(topics, "score", score_while_saving)
+    assert resolve(conn, "food")["count"] == 5 and saved
