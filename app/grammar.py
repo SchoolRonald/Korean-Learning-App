@@ -208,9 +208,19 @@ def source_view(point):
 
 
 def outline(conn, max_lesson):
+    """The points in scope grouped by lesson, and the next one to learn (or None)."""
     learned = learned_points(conn)
-    return [{"id": p["id"], "lesson": p["lesson"], "title": p["title"], "learned": p["id"] in learned}
-            for p in points() if p["lesson"] <= max_lesson]
+    lessons = {}
+    for p in points():
+        if p["lesson"] > max_lesson:
+            continue
+        group = lessons.setdefault(p["lesson"], {"lesson": p["lesson"], "learned": 0, "points": []})
+        group["points"].append({"id": p["id"], "title": p["title"], "pattern": p["pattern"],
+                                "learned": p["id"] in learned})
+        group["learned"] += p["id"] in learned
+    following = next_point(conn, max_lesson)
+    return {"next": {k: following[k] for k in ("id", "lesson", "title", "pattern")} if following else None,
+            "lessons": list(lessons.values())}
 
 
 def next_point(conn, max_lesson):

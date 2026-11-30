@@ -78,21 +78,27 @@ def test_grammar_page_served(client):
     assert "Learn grammar" in client.get("/learn/grammar").text
 
 
-def test_next_point_follows_curriculum_and_lesson(client):
-    data = client.get("/api/grammar/next?lesson=1").json()
-    assert data["point"]["id"] == FIRST["id"]
-    assert {p["lesson"] for p in data["outline"]} == {1}
+def test_outline_groups_by_lesson_and_names_the_next_point(client):
+    data = client.get("/api/grammar/outline?lesson=2").json()
+    assert data["next"]["id"] == FIRST["id"] and data["next"]["pattern"] == FIRST["pattern"]
+    assert [g["lesson"] for g in data["lessons"]] == [1, 2]
+    assert [g["learned"] for g in data["lessons"]] == [0, 0]
     assert client.post("/api/grammar/done", json={"point": FIRST["id"]}).json() == {"ok": True}
-    data = client.get("/api/grammar/next?lesson=1").json()
-    assert data["point"]["id"] == grammar.points()[1]["id"]
-    assert data["outline"][0]["learned"] is True
+    data = client.get("/api/grammar/outline?lesson=2").json()
+    assert data["next"]["id"] == grammar.points()[1]["id"]
+    assert data["lessons"][0]["learned"] == 1 and data["lessons"][0]["points"][0]["learned"] is True
 
 
-def test_next_is_none_when_all_learned(client):
+def test_outline_next_is_none_when_all_learned(client):
     for p in grammar.points():
         if p["lesson"] == 1:
             client.post("/api/grammar/done", json={"point": p["id"]})
-    assert client.get("/api/grammar/next?lesson=1").json()["point"] is None
+    assert client.get("/api/grammar/outline?lesson=1").json()["next"] is None
+
+
+def test_outline_makes_no_ai_call(client, ai):
+    client.get("/api/grammar/outline?lesson=25")
+    assert ai.prompts == []
 
 
 def test_unknown_point_is_404(client):
@@ -124,9 +130,9 @@ def test_lesson_prompt_is_grounded_and_uses_sonnet(client, ai):
     assert ai.models == [TEACHING_MODEL]
 
 
-def test_next_point_writes_the_following_lesson_ahead(client, ai):
+def test_opening_a_point_writes_the_following_lesson_ahead(client, ai):
     second = grammar.points()[1]
-    client.get("/api/grammar/next?lesson=1")
+    client.get(f"/api/grammar/point?id={FIRST['id']}&lesson=1")
     assert len(ai.prompts) == 1 and second["title"] in ai.prompts[0][1]
     client.get(f"/api/grammar/explain?point={second['id']}&lesson=1")
     assert len(ai.prompts) == 1

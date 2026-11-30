@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gongbu Grammar Review</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<nav id="nav" data-page="/practice/grammar"></nav>
+<h1>Grammar review</h1>
+
+<label>Up to lesson <select id="lesson"></select></label>
+<p class="muted">Questions on the grammar you learned, weakest points first.</p>
+<div id="feedback"></div>
+<p class="muted" id="hint"></p>
+<div id="drill" hidden></div>
+
+<script src="/static/common.js"></script>
+<script src="/static/grammar-lesson.js"></script>
+<script src="/static/grammar-item.js"></script>
+<script>
+const lessonValue = () => Number($("lesson").value);
+
+function review() {
+  $("drill").hidden = true;
+  return startDrill({
+    source: "review",
+    itemUrl: () => `/api/grammar/review?lesson=${lessonValue()}` +
+      (lastPoint ? `&exclude=${encodeURIComponent(lastPoint)}` : ""),
+    meta: (item) => `Review · ${item.point.pattern}`,
+    failed: showReviewError,
+  });
+}
+
+function showReviewError(error) {
+  $("drill").hidden = true;
+  const parts = [el("p", error.message, "wrong")];
+  if (error.status === 404) {
+    const link = el("a", "Learn a grammar point first");
+    link.href = "/learn/grammar";
+    parts.push(link);
+  } else {
+    const again = el("button", "Try again");
+    again.addEventListener("click", () => review().catch((e) => showError(e.message)));
+    parts.push(again);
+  }
+  $("feedback").replaceChildren(...parts);
+}
+
+(async () => {
+  initGrammarDebug();
+  initDrill(lessonValue);
+  if (!(await loadLessons())) return;
+  $("lesson").addEventListener("change", () => {
+    saveLesson($("lesson").value);
+    refreshGrammarDebug();
+    review().catch((e) => showError(e.message));
+  });
+  refreshGrammarDebug();
+  await review();
+})().catch((e) => showError(e.message));
+</script>
+</body>
+</html>

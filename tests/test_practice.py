@@ -240,15 +240,6 @@ def test_review_picks_weak_learned_points(client, ai):
     assert r["point"]["id"] in {p["id"] for p in grammar.points()[:4]}
 
 
-def test_mixed_review_skips_strong_points(client, ai):
-    client.post("/api/grammar/done", json={"point": POINT["id"]})
-    for _ in range(3):
-        answer(client, item(client)["id"], "는")
-    strong = practice.point_confidence(main.db(), POINT["id"])
-    assert strong > 0.5
-    assert client.get("/api/grammar/review?lesson=25&below=0.5").status_code == 404
-
-
 def test_debug_lists_learned_points_with_pool(client, ai):
     client.post("/api/grammar/done", json={"point": POINT["id"]})
     d = client.get("/api/grammar/debug?lesson=25").json()

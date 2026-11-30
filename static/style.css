@@ -14,6 +14,7 @@ body { font-family: system-ui, sans-serif; max-width: 55rem; margin: 2rem auto; 
 #prompt { font-size: 2rem; margin: 1.5rem 0 1rem; }
 #answer { font-size: 1.5rem; width: 100%; box-sizing: border-box; padding: 0.4rem; }
 button { font-size: 1rem; padding: 0.4rem 1rem; margin-top: 0.75rem; }
+[hidden] { display: none !important; }
 .correct { color: #1a7f37; }
 .wrong { color: #c62828; }
 .syllables span { font-size: 1.75rem; padding: 0 0.1rem; }
@@ -70,7 +71,7 @@ td.num, th.num { text-align: right; }
                          border-radius: 50%; width: 1rem; height: 1rem; font-size: 0.65rem; text-align: center; line-height: 1rem; }
 .review tr:not(:first-child) { cursor: pointer; }
 .review tr:not(:first-child):hover { background: #f6f6f6; }
-#practice, #quiz-answer { font-size: 1.5rem; width: 100%; box-sizing: border-box; padding: 0.4rem; }
+#key-practice, #quiz-answer { font-size: 1.5rem; width: 100%; box-sizing: border-box; padding: 0.4rem; }
 
 #debug { margin-top: 2rem; padding-top: 0.5rem; border-top: 2px dashed #999; font-size: 0.85rem; overflow-x: auto; }
 #debug tr.pool { background: #fff3cd; }
@@ -81,15 +82,48 @@ td.num, th.num { text-align: right; }
 
 .usage-counter { position: fixed; left: 0.5rem; bottom: 0.5rem; font-size: 0.75rem; color: #888;
                  background: rgba(255, 255, 255, 0.9); padding: 0.1rem 0.4rem; border-radius: 4px; }
-/* Learn Grammar tab. */
+/* Grammar lessons. */
+.point-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
+.point-head h1 { margin: 0; }
+.point-head p { margin: 0; }
+.versions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; margin-top: 1rem; }
+.progress-dots { display: flex; gap: 0.3rem; margin-top: 1rem; }
+.dot { flex: 1; height: 0.5rem; margin: 0; padding: 0; border: 0; border-radius: 4px; background: #ddd; cursor: pointer; }
+.dot.seen { background: #84b9f3; }
+.dot.on { background: #0b6e99; }
+#step-count { margin: 0.25rem 0 0; }
+#step .lesson-section { margin-top: 0.5rem; }
+.help { margin-top: 1.5rem; }
+#help-panel { margin-top: 0.5rem; padding-bottom: 0.75rem; }
+#help-panel button { margin-top: 0.5rem; }
+#help-panel p { margin: 0.75rem 0 0.25rem; }
+#help-text { width: 100%; box-sizing: border-box; font-size: 1rem; padding: 0.3rem; }
+.help-buttons { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.step-nav { display: flex; justify-content: space-between; gap: 0.5rem; margin: 1rem 0; }
+.step-nav button { min-width: 7rem; }
+.primary, .button-link { background: #0b6e99; color: #fff; border: 1px solid #0b6e99; border-radius: 4px; }
+.button-link { display: inline-block; padding: 0.4rem 1.25rem; text-decoration: none; }
+#done-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+/* Grammar point list. */
+.continue-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem;
+                 border: 1px solid #0b6e99; background: #f5f9fd; border-radius: 8px; padding: 0.75rem 1.25rem; margin: 1rem 0; }
+.continue-card div { display: flex; flex-direction: column; }
+.continue-card b { font-size: 1.2rem; }
+.lesson-heading { font-size: 1.1rem; margin: 1.5rem 0 0.25rem; }
+.lesson-heading span { font-weight: normal; }
+.point-list { list-style: none; margin: 0; padding: 0; }
+.point-row { display: grid; grid-template-columns: 1.5rem 1fr auto; align-items: baseline; gap: 0.5rem; padding: 0.4rem 0.25rem;
+             border-bottom: 1px solid #eee; text-decoration: none; color: inherit; }
+.point-row:hover { background: #f5f9fd; }
+.point-row .point-name { color: #0b6e99; }
+.point-check { color: #1a7f37; font-weight: bold; }
+.pattern-small { font-family: ui-monospace, monospace; font-size: 0.85rem; color: #555; text-align: right; }
+.ask { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0.5rem 0; }
+.ask button { margin-top: 0; }
+.ask input { flex: 1; font-size: 1rem; padding: 0.3rem; min-width: 0; }
 .pattern { font-size: 1.2rem; font-family: ui-monospace, monospace; margin-top: 0; }
-.styles { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .tab { margin-top: 0; font-size: 0.85rem; padding: 0.25rem 0.6rem; border: 1px solid #aaa; border-radius: 4px; background: #f6f6f6; }
 .tab.on { background: #dbe7f5; border-color: #0b6e99; font-weight: bold; }
-.restyle, .ask { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0.5rem 0; }
-.restyle button, .ask button { margin-top: 0; }
-.explain-like { display: flex; gap: 0.4rem; flex: 1 1 16rem; }
-#like, #question { flex: 1; font-size: 1rem; padding: 0.3rem; min-width: 0; }
 .examples li { margin-bottom: 0.75rem; }
 .korean { font-size: 1.25rem; }
 .korean mark { background: #ffe58f; padding: 0 0.1rem; border-radius: 2px; }
@@ -102,26 +136,22 @@ td.num, th.num { text-align: right; }
 .mistakes li { margin-bottom: 0.5rem; }
 .qa { border-left: 3px solid #0b6e99; padding-left: 0.6rem; margin: 0.75rem 0; }
 .qa .question { font-weight: bold; }
-.actions { margin: 1.5rem 0; }
-#outline li.here { font-weight: bold; }
 .working { display: flex; align-items: center; gap: 0.5rem; color: #0b6e99; }
 .spin { flex: none; width: 1rem; height: 1rem; border: 2px solid #c8dcef; border-top-color: #0b6e99; border-radius: 50%;
         animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 /* Grammar practice. */
-.modes { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0.75rem 0; }
-.modes label { margin-left: 0.5rem; }
 .type-name { font-weight: bold; color: #0b6e99; margin: 0; }
 .prompt-english { font-size: 1.4rem; margin: 0.5rem 0; }
 .blank { display: inline-block; min-width: 2.5rem; border-bottom: 2px solid #0b6e99; color: transparent; margin: 0 0.15rem; }
 .answer-row { display: flex; gap: 0.4rem; align-items: center; margin: 0.75rem 0; }
 .answer-row button { margin-top: 0; }
-#practice-answer { flex: 1; font-size: 1.3rem; padding: 0.35rem; min-width: 0; }
+#drill-answer { flex: 1; font-size: 1.3rem; padding: 0.35rem; min-width: 0; }
 .choices { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0; }
 .choice { margin-top: 0; font-size: 1.3rem; min-width: 4rem; }
 .choice.right { background: #eaf6ec; border-color: #1a7f37; }
 .choice.picked-wrong { background: #fdecea; border-color: #c62828; }
-#practice-lesson { margin-top: 1.5rem; }
+#drill-lesson { margin-top: 1.5rem; }
 .why { margin: 0.5rem 0; }
 /* Lesson sections, quizzes and nuances. */
 .lesson-section { margin: 2rem 0; }

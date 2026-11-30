@@ -34,9 +34,16 @@
   <div id="grammar-points"></div>
 </details>
 
-<h2>How you like things explained</h2>
-<p class="muted">New grammar lessons follow these notes. Change them in Learn Grammar.</p>
+<h2 id="explanation-notes">How you like things explained</h2>
+<p class="muted">New grammar lessons follow these notes. The app writes some from what you ask for
+(Explain it differently, Rewrite the lesson this way), and you can remove them or add your own.
+Lessons already written do not change.</p>
 <ul id="notes"></ul>
+<div class="ask">
+  <input id="note-text" placeholder="e.g. Always compare with English" autocomplete="off" maxlength="120">
+  <button id="note-add">Add note</button>
+</div>
+<p class="wrong" id="note-status"></p>
 
 <h2>About confidence</h2>
 <p class="muted">Confidence estimates how likely you are to spell the word correctly right now.
@@ -104,9 +111,47 @@ function showGrammar(g, notes) {
   const columns = [["Point", pointLink], ["Lesson", (p) => p.lesson, true], ["Answers", (p) => p.attempts, true], CONFIDENCE];
   $("grammar-weakest").replaceChildren(table(g.weakest, columns, "No learned grammar points yet. Start in Learn > Grammar."));
   $("grammar-points").replaceChildren(table(g.points, columns, "No learned grammar points yet."));
-  $("notes").replaceChildren(...(notes.length
-    ? notes.map((n) => el("li", n.source === "learner" ? `${n.text} (yours)` : n.text))
-    : [el("li", "No notes yet.", "muted")]));
+  showNotes(notes);
+}
+
+function showNotes(notes) {
+  const items = notes.map((n) => {
+    const li = el("li", n.text);
+    if (n.source === "learner") li.append(el("span", " (yours)", "muted"));
+    const remove = el("button", "Remove", "tab");
+    remove.addEventListener("click", () => changeNotes({ remove: n.id }));
+    li.append(" ", remove);
+    return li;
+  });
+  $("notes").replaceChildren(...(items.length ? items : [el("li", "No notes yet.", "muted")]));
+}
+
+async function changeNotes(change) {
+  $("note-status").textContent = "";
+  try {
+    const profile = await api("/api/grammar/profile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(change),
+    });
+    showNotes(profile.notes);
+    if (change.add) $("note-text").value = "";
+  } catch (e) {
+    $("note-status").textContent = e.message;
+  }
+}
+
+$("note-add").addEventListener("click", () => {
+  const text = $("note-text").value.trim();
+  if (text) changeNotes({ add: text });
+});
+onEnter($("note-text"), () => $("note-add").click());
+let scrolledToHash = false;
+
+function scrollToHashOnce() {
+  if (scrolledToHash || !location.hash) return;
+  scrolledToHash = true;
+  document.querySelector(location.hash)?.scrollIntoView();
 }
 
 async function loadStats() {
@@ -132,6 +177,7 @@ async function loadStats() {
       CONFIDENCE,
     ], "No learned words yet. Start in Learn > Words."));
     showGrammar(s.grammar, s.notes);
+    scrollToHashOnce();
   } catch (e) {
     showError(e.message);
   }

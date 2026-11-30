@@ -158,6 +158,7 @@ PAGES = {
     "/practice": "practice.html",
     "/practice/words": "practice-words.html",
     "/practice/sentences": "practice-sentences.html",
+    "/practice/grammar": "practice-grammar.html",
     "/progress": "progress.html",
 }
 
@@ -318,25 +319,17 @@ def grammar_call(fn, *args):
         raise HTTPException(503, str(e))
 
 
-def present_with_plan(point):
-    return {**grammar.present_point(db(), point), "practice_plan": practice.practice_plan(point)}
-
-
-@app.get("/api/grammar/next")
-def api_grammar_next(lesson: int, background: BackgroundTasks):
-    point = grammar.next_point(db(), lesson)
-    if point:
-        # Writes the following point's lesson while the learner studies this one.
-        background.add_task(prefetch_grammar, point["id"], lesson)
-    return {"point": present_with_plan(point) if point else None,
-            "outline": grammar.outline(db(), lesson)}
+@app.get("/api/grammar/outline")
+def api_grammar_outline(lesson: int):
+    return grammar.outline(db(), lesson)
 
 
 @app.get("/api/grammar/point")
 def api_grammar_point(id: str, lesson: int, background: BackgroundTasks):
     point = grammar_call(grammar.get_point, id)
+    # Writes the following point's lesson while the learner studies this one.
     background.add_task(prefetch_grammar, id, lesson)
-    return {"point": present_with_plan(point), "outline": grammar.outline(db(), lesson),
+    return {"point": {**grammar.present_point(db(), point), "practice_plan": practice.practice_plan(point)},
             "custom": grammar.custom_explanations(db(), id)}
 
 
@@ -378,10 +371,10 @@ def api_grammar_item(point: str, type: str, lesson: int):
 
 
 @app.get("/api/grammar/review")
-def api_grammar_review(lesson: int, exclude: str | None = None, below: float | None = None):
-    item = grammar_call(practice.review_item, db(), lesson, exclude, below)
+def api_grammar_review(lesson: int, exclude: str | None = None):
+    item = grammar_call(practice.review_item, db(), lesson, exclude)
     if item is None:
-        raise HTTPException(404, "No learned grammar points to review yet." if below is None else "Nothing needs review.")
+        raise HTTPException(404, "No learned grammar points to review yet.")
     return {**item, "llm": usage_summary()}
 
 

@@ -27,8 +27,8 @@ Switch with <b>Ctrl + Space</b>.</p>
 <p class="muted">Korean 2-set (두벌식) layout. The small letter at the top right is what Shift gives.</p>
 <div id="keyboard"></div>
 <p id="key-help" class="muted"></p>
-<label for="practice">Practice: type here and watch the keys light up</label>
-<input id="practice" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type in Korean">
+<label for="key-practice">Practice: type here and watch the keys light up</label>
+<input id="key-practice" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type in Korean">
 <p id="practice-hint" class="wrong"></p>
 
 <h2>4. Letter quiz</h2>
@@ -288,12 +288,12 @@ for (const type of ["keydown", "keyup"]) {
 }
 window.addEventListener("blur", () => showShift(false));  // Shift released in another window
 
-$("practice").addEventListener("keydown", (e) => {
+$("key-practice").addEventListener("keydown", (e) => {
   if (e.key === "Process" || e.keyCode === 229) return;  // Korean input: handled on "input"
   if (keyEls[e.code]) light([(e.shiftKey ? "Shift+" : "") + e.code]);
 });
-$("practice").addEventListener("input", () => {
-  const last = $("practice").value.slice(-1);
+$("key-practice").addEventListener("input", () => {
+  const last = $("key-practice").value.slice(-1);
   $("practice-hint").textContent = LATIN.test(last) ? SWITCH_HINT : "";
   const letter = last && letters.find((l) => l.char === lastLetter(last));
   if (letter) light(letter.keys);

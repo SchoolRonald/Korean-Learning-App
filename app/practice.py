@@ -542,11 +542,9 @@ def review_pool(stats, exclude=None):
     return [p["id"] for p in ranked if p["confidence"] <= cutoff]
 
 
-def review_item(conn, max_lesson, exclude=None, below=None, rng=random):
+def review_item(conn, max_lesson, exclude=None, rng=random):
     """A practice item for a weak learned point, or None when there is none to review."""
     stats = point_stats(conn, max_lesson)
-    if below is not None:
-        stats = [p for p in stats if p["confidence"] < below]
     pool = review_pool(stats, exclude)
     if not pool:
         return None
@@ -557,7 +555,7 @@ def review_item(conn, max_lesson, exclude=None, below=None, rng=random):
 def debug(conn, max_lesson, exclude=None):
     stats = sorted(point_stats(conn, max_lesson), key=lambda p: (p["confidence"], p["lesson"]))
     return {"points": stats, "review_pool": review_pool(stats, exclude), "pool_size": REVIEW_POOL,
-            "weak": WEAK, "answers_per_day": ANSWERS_PER_DAY}
+            "answers_per_day": ANSWERS_PER_DAY}
 
 
 def grammar_summary(conn, max_lesson):

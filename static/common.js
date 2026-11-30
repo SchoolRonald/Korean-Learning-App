@@ -11,6 +11,7 @@ const MENU = [
   { label: "Practice", href: "/practice", pages: [
     { label: "Words", href: "/practice/words", help: "Spell the words you learned, weakest first." },
     { label: "Sentences", href: "/practice/sentences", help: "Translate short sentences made from your words and grammar." },
+    { label: "Grammar review", href: "/practice/grammar", help: "Answer questions on the grammar you learned, weakest first." },
   ] },
   { label: "Progress", href: "/progress" },
 ];
@@ -57,7 +58,7 @@ async function api(path, options) {
   const res = await fetch(path, options);
   refreshUsage();
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.detail || `Request failed (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(body.detail || `Request failed (${res.status})`), { status: res.status });
   return body;
 }
 
