@@ -265,7 +265,9 @@ Each point has one main lesson. It is written once (Sonnet), saved, and free to 
 5. **Summary**: three to five bullets.
 6. The source line (see Grammar data) and "AI-written, not validated by a native speaker".
 
-The server keeps a quiz only when it has 2 to 4 different choices and exactly one correct choice, and the correct choice passes the fixed spelling rules. It shuffles the choices once, so the right answer is not always first. A section with no heading or body is dropped. Lessons saved before sections existed (rule, table, examples, one nuance) are shown as plain sections and are not regenerated.
+The server keeps a quiz only when it has 2 to 4 different choices and exactly one correct choice, and the correct choice passes the fixed spelling rules. It shuffles the choices once, so the right answer is not always first. A section with no heading or body is dropped. Lessons saved before sections existed (rule, table, examples, one nuance) are shown as plain sections and are not regenerated, so they have no quizzes and no summary.
+
+When an ending merges with the stem (오 + 아요 → 와요), its own text is not in the sentence. For points other than particles, the page then highlights the merged syllables (와요), found from the example's parts. This also works for saved lessons.
 
 Examples use learned words where possible. They may use at most 2 unlearned words. Unlearned words and names are underlined with a hover hint, the same as on Sentences.
 
@@ -339,7 +341,7 @@ A deterministic engine conjugates verbs and adjectives. It does not need AI for 
   - Some spellings are several words with different classes (묻다: "to ask" is ㄷ-irregular, "to bury" is regular). The English meaning in the word list picks the entry. When it stays unclear, the verb is not drilled.
   - Lookups happen when a drill needs verbs, at most 6 new words per request. krdict is free. A lookup times out after 5 seconds, and a failure pauses lookups for 10 minutes. Until then, drills use the verbs already classified and the built-in list.
   - A built-in list of common verbs with known classes makes sure every irregular class can be drilled before the learner's vocabulary has one.
-- **Conjugation items** come from the engine, not the AI: a learned verb (or a listed one) with an ending the point teaches. Endings for adjectives only (the modifier, 아/어지다) use adjectives, and endings for verbs only (~고 싶어요, ~고 있어요) use verbs. They cost nothing and are checked exactly. A wrong answer shows the right forms and the rule for the ending and the class ("ㅂ-irregular: before a vowel the final ㅂ becomes 우").
+- **Conjugation items** come from the engine, not the AI: a learned verb (or a listed one) with an ending the point teaches. They use only verb types that were taught. The first verb lesson (`verb-adjective-basics`) drills regular verbs. An irregular lesson drills its own type. Every other point drills regular and 하다 verbs, plus each irregular type whose lesson is learned. Endings for adjectives only (the modifier, 아/어지다) use adjectives, and endings for verbs only (~고 싶어요, ~고 있어요) use verbs. They cost nothing and are checked exactly. A wrong answer shows the right forms and the rule for the ending and the class ("ㅂ-irregular: before a vowel the final ㅂ becomes 우").
 
 ### The point list
 
@@ -358,9 +360,9 @@ A row opens `/learn/grammar?point=<id>`, learned or not. Progress, Home and Sent
    - the intro,
    - one step for each section, with its table, examples, quizzes and nuances,
    - **Put it together**: the worked example and the common mix-ups,
-   - **Summary**, with **Practice this point**.
+   - **Summary**.
 
-   A step with no content is skipped. The Summary step always shows, because it holds the practice button.
+   A step with no content is skipped. **Practice this point** is on the last step. Lessons saved before sections existed have no summary, so their last step holds the button.
 3. **Back** and **Next** move between steps. A row of progress bars shows the place, and each one jumps to its step. A quiz does not block Next. A quiz answer stays when the learner leaves the step and comes back.
 4. The address holds the step (`#step=3`), so a reload keeps the place.
 5. Every step shows the Help me with this button, the "AI-written, not validated by a native speaker" label and the source line.

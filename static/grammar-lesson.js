@@ -8,15 +8,13 @@ function lessonParts(x) {
   if (x.worked_example) practical.push(renderWorked(x.worked_example));
   if (x.mistakes.length) practical.push(el("h3", "Common mix-ups"), renderMistakes(x.mistakes));
   if (practical.length) parts.push({ title: "Put it together", nodes: practical });
-  const summary = [];
   if (x.summary.length) {
     const box = el("div", "", "box");
     const list = el("ul");
     for (const line of x.summary) list.append(el("li", line));
     box.append(el("h3", "Summary"), list);
-    summary.push(box);
+    parts.push({ title: "Summary", nodes: [box] });
   }
-  parts.push({ title: "Summary", nodes: summary });
   if (x.style !== "lesson") {
     parts[0].nodes.unshift(el("p", x.request ? `Explained like: "${x.request}"` : x.style_name, "muted"));
   }

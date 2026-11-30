@@ -6,7 +6,7 @@ from functools import cache
 from pathlib import Path
 
 from app import profile
-from app.checker import korean_problems
+from app.checker import jamo, korean_problems
 from app.drill import now_iso
 from app.llm import TEACHING_MODEL, LLMError, call_json
 from app.sentences import form_index, learned_ids, parse_tokens
@@ -16,6 +16,11 @@ GRAMMAR_DIR = Path(__file__).resolve().parent.parent / "grammar"
 LESSON = "lesson"
 KIND_NAMES = {LESSON: "Lesson", "angle": "New angle", "request": "Your request"}
 MIN_EXAMPLES = 6
+SILENT_ONSET = "\u110b"
+# The vowels a stem vowel can turn into when a vowel ending merges with it, each written after a silent ㅇ.
+MERGED_VOWELS = {"아": "아애", "어": "어", "오": "와", "우": "워", "으": "아어", "이": "여", "애": "애",
+                 "에": "에", "여": "여", "외": "왜"}
+MERGES = {jamo(stem)[1]: {jamo(v)[1] for v in results} for stem, results in MERGED_VOWELS.items()}
 MAX_VOCAB = 600
 MAX_REQUEST = 200
 MAX_QUESTION = 500
@@ -41,7 +46,7 @@ Fields:
   - nuances: one to four items. Each is one or two sentences on one fine point of this section: when to use it, when not to, how it differs from a related point, a common exception, or a politeness or tone effect. Write the text only. The page adds the label "Nuance 1:". Never put the label in the text.
   - quizzes: [] or one or two multiple-choice questions that test what this section taught, so the learner uses the point and does not only read it. Each has question and two to four choices. Each choice has text, correct (exactly one choice is true) and why (one sentence: why it is right, or what makes it wrong). Wrong choices must be plausible mistakes a learner makes. Across the lesson write at least two quizzes, one in a middle section and one in the last section. Quiz questions use only what the lesson taught.
 - worked_example: one problem solved step by step. task: the thing to say or write. steps: two to five short steps, each naming the part chosen and why. answer: the finished result.
-- Example fields: korean: one sentence. english: its translation. highlight: only the grammar part itself, copied exactly from korean, never the whole word (in 저는 highlight 는, in 먹었어요 highlight 었). note: one short sentence on what to notice. parts: the sentence split into labeled pieces, such as 저 (I) + 는 (topic particle). tokens: every space-separated word of korean, in order (korean: as written without punctuation, base: dictionary form without particles or endings, english: meaning, english_text: "" , is_name: true only for names of people or places).
+- Example fields: korean: one sentence. english: its translation. highlight: only the grammar part itself, copied exactly from korean, never the whole word (in 저는 highlight 는, in 먹었어요 highlight 었). When an ending merges with the stem, highlight the merged syllables as they are written (in 와요 highlight 와요). note: one short sentence on what to notice. parts: the sentence split into labeled pieces, such as 저 (I) + 는 (topic particle). tokens: every space-separated word of korean, in order (korean: as written without punctuation, base: dictionary form without particles or endings, english: meaning, english_text: "" , is_name: true only for names of people or places).
 - mistakes: two or three common mix-ups, each with a wrong sentence, the right sentence, and why a learner makes it.
 - summary: three to five short bullets that restate the rule and the key nuances.
 Build examples from the learner's vocabulary where you can. Use at most 2 words outside it per example.
@@ -385,6 +390,34 @@ def explanation_text(content):
     return "\n".join(lines)
 
 
+def merged_ending(korean, parts):
+    """The syllables to highlight when an ending has merged with the stem, so the ending's own text
+    is not in the sentence: 오 + 아요 -> 와요, 가 + 아요 -> 가요, 마시 + 어요 -> 셔요. "" when none."""
+    for stem, ending in zip(parts, parts[1:]):
+        before, after = stem["text"].strip("- "), ending["text"].strip("- ")
+        if "ending" not in ending["label"].lower() or not before or not after or after in korean:
+            continue
+        last, first = jamo(before[-1]), jamo(after[0])
+        if not last or last[2] or not first or first[0] != SILENT_ONSET:
+            continue
+        lead, tail = before[:-1], after[1:]
+        for start in range(len(korean)):
+            at = start + len(lead)
+            end = at + 1 + len(tail)
+            merged = jamo(korean[at:at + 1])
+            if (korean.startswith(lead, start) and merged and merged[0] == last[0] and merged[1] in MERGES.get(last[1], ())
+                    and korean.startswith(tail, at + 1) and not jamo(korean[end:end + 1])):
+                return korean[at:end]
+    return ""
+
+
+def highlight_merged(content):
+    for ex in all_examples(content):
+        if not ex["highlight"]:
+            ex["highlight"] = merged_ending(ex["korean"], ex["parts"])
+    return content
+
+
 def flag_new(content, learned):
     for ex in all_examples(content):
         for t in ex["tokens"]:
@@ -394,6 +427,8 @@ def flag_new(content, learned):
 
 def present_explanation(conn, row):
     content = flag_new(upgrade_content(json.loads(row["content"])), learned_ids(conn))
+    if curriculum()[0].get(row["point_id"], {}).get("kind") != "particle":
+        highlight_merged(content)
     return {"id": row["id"], "style": row["style"], "style_name": KIND_NAMES.get(row["style"], "Explanation"),
             "request": row["request"], **content}
 

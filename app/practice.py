@@ -18,7 +18,7 @@ TYPE_NAMES = {"fill": "Fill the blank", "compare": "Compare", "spot": "Spot the 
 
 # Points the conjugation engine can drill: which endings, and which verb classes (None for any).
 CONJ_POINTS = {
-    "verb-adjective-basics": {"endings": ["present"]},
+    "verb-adjective-basics": {"endings": ["present"], "classes": ["regular"]},
     "present-tense": {"endings": ["present"]},
     "past-tense": {"endings": ["past"]},
     "future-tense": {"endings": ["future"]},
@@ -40,6 +40,7 @@ CONJ_POINTS = {
     "irregular-h": {"endings": ["present", "past", "modifier"], "classes": ["ㅎ"]},
     "irregular-h-adjectives": {"endings": ["present", "past", "modifier"], "classes": ["ㅎ"]},
 }
+TAUGHT_AFTER_BASICS = ["regular", "하다"]
 BLANK = "___"
 LEARN_ITEMS = 4
 REVIEW_POOL = 3
@@ -356,15 +357,28 @@ def present_item(row, point):
             "type": row["type"], "type_name": TYPE_NAMES[row["type"]], **json.loads(row["prompt"])}
 
 
+def drill_classes(conn, point_id):
+    """The verb types a point's conjugation items may use. An irregular lesson drills its own type.
+    Other points use the regular types, plus each irregular type whose lesson is learned."""
+    own = CONJ_POINTS[point_id].get("classes")
+    if own:
+        return own
+    learned = grammar.learned_points(conn)
+    irregular = [c for pid, spec in CONJ_POINTS.items() if pid.startswith("irregular-") and pid in learned
+                 for c in spec["classes"]]
+    return TAUGHT_AFTER_BASICS + irregular
+
+
 def conjugate_item(conn, point, rng=random):
     """A conjugation drill made by the engine, not the AI: free, exact, and never repeats a batch."""
     spec = CONJ_POINTS[point["id"]]
     position = course_position(conn)
+    classes = drill_classes(conn, point["id"])
     endings = list(spec["endings"])
     rng.shuffle(endings)
     for ending in endings:
         adjective = True if ending in conjugate.ADJECTIVE_ONLY else False if ending in conjugate.VERB_ONLY else None
-        candidates = verbs.drill_verbs(conn, position, spec.get("classes"), adjective, rng)
+        candidates = verbs.drill_verbs(conn, position, classes, adjective, rng)
         learned = [v for v in candidates if v["learned"]]
         rng.shuffle(candidates)
         for verb in (rng.sample(learned, min(len(learned), 3)) if learned else []) + candidates:
