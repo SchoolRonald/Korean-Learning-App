@@ -89,10 +89,49 @@ async function startBatch() {
     return;
   }
   if (!words.length) {
+    forgetBatch();
     showFinished([]);
     return;
   }
-  startPhase("type");
+  if (!resumeBatch(words)) startPhase("type");
+}
+
+// The batch in progress is kept in this browser, so a reload continues where it stopped.
+const batchKey = () => `learn-batch.${source.query}`;
+
+function saveBatch() {
+  try {
+    localStorage.setItem(batchKey(), JSON.stringify({
+      words, phase, known, queue: queue.map((item) => ({ id: item.word.id, done: item.done })),
+    }));
+  } catch {}
+}
+
+function forgetBatch() {
+  try { localStorage.removeItem(batchKey()); } catch {}
+}
+
+// fresh: the words the server would teach now. A saved batch is only used while all its words are
+// among them, so a word learned somewhere else, or a different database, starts a new batch.
+function resumeBatch(fresh) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(batchKey()));
+    if (!saved || !PHASES.includes(saved.phase)) return false;
+    if (!saved.words.every((w) => fresh.some((f) => f.id === w.id && f.hangul === w.hangul))) return false;
+    const byId = new Map(saved.words.map((w) => [w.id, w]));
+    const items = saved.queue.filter((item) => byId.has(item.id) && !(item.done >= REPS))
+      .map((item) => ({ word: byId.get(item.id), done: item.done }));
+    words = saved.words;
+    known = saved.known;
+    phase = saved.phase;
+    queue = items;
+  } catch {
+    return false;
+  }
+  if (known.length) $("known-note").textContent = `Marked as known: ${known.map((k) => k.hangul).join(", ")}`;
+  if (queue.length) showItem();
+  else nextPhase();
+  return true;
 }
 
 function shuffled(items) {
@@ -174,6 +213,7 @@ function showItem() {
   renderReps();
   renderGhost();
   renderChoices();
+  saveBatch();
   if (picking()) document.activeElement?.blur();
   else $("answer").focus();
 }
@@ -279,6 +319,7 @@ function finishRep(item) {
   renderReps();
   renderGhost();
   const finished = item.done >= REPS;
+  saveBatch();
   $("result").replaceChildren(el("p", finished ? `✓ All ${REPS} done.` : `✓ ${item.done} of ${REPS}. Type it again.`, "correct"));
   if (!finished) {
     waiting = false;
@@ -368,6 +409,7 @@ async function finishBatch() {
     showError(e.message);
     return;
   }
+  forgetBatch();
   showFinished(words);
 }
 

@@ -1,4 +1,3 @@
-import difflib
 import random
 import re
 
@@ -7,7 +6,10 @@ from app.drill import now_iso
 
 BATCH_SIZE = 5
 WRONG_CHOICES = 3
-TYPO_RATIO = 0.85
+TYPO_MIN_LENGTH = 4
+VOWEL_LETTERS = set("aeiou")
+KEY_ROWS = ("qwertyuiop", "asdfghjkl", "zxcvbnm")
+KEY_SPOTS = {key: (row, column + row / 2) for row, keys in enumerate(KEY_ROWS) for column, key in enumerate(keys)}
 HANGUL = re.compile(r"[가-힣]")
 
 
@@ -123,16 +125,48 @@ def meanings(english):
     return accepted
 
 
-def english_ok(english, answer):
+def keys_touch(a, b):
+    if a not in KEY_SPOTS or b not in KEY_SPOTS:
+        return False
+    (row_a, x_a), (row_b, x_b) = KEY_SPOTS[a], KEY_SPOTS[b]
+    return abs(row_a - row_b) <= 1 and abs(x_a - x_b) <= 1
+
+
+def is_slip(typed, meaning):
+    """One typing or spelling slip: two letters swapped, one letter missing or extra, a wrong
+    neighboring key, or one vowel for another. The first letter must be right, so "laughter" is not
+    "daughter" and "fountain" is not "mountain"."""
+    if len(meaning) < TYPO_MIN_LENGTH or [w[0] for w in typed.split()] != [w[0] for w in meaning.split()]:
+        return False
+    if len(typed) != len(meaning):
+        shorter, longer = sorted((typed, meaning), key=len)
+        return len(longer) - len(shorter) == 1 and any(
+            longer[:i] + longer[i + 1:] == shorter for i in range(len(longer)))
+    wrong = [i for i, (a, b) in enumerate(zip(typed, meaning)) if a != b]
+    if len(wrong) == 2:
+        i, j = wrong
+        return j == i + 1 and typed[i] == meaning[j] and typed[j] == meaning[i]
+    if len(wrong) != 1:
+        return False
+    a, b = typed[wrong[0]], meaning[wrong[0]]
+    return {a, b} <= VOWEL_LETTERS or keys_touch(a, b)
+
+
+def word_meanings(conn):
+    """Every meaning in the word list. Typing one of these is a different word, never a typo."""
+    return set().union(*(meanings(r[0]) for r in conn.execute("SELECT english FROM words")))
+
+
+def english_ok(english, answer, other_meanings=frozenset()):
     """Lenient check of a typed English meaning, allowing a small typo.
     An answer listing several meanings ("I, me") is accepted when each one is right.
     """
     accepted = meanings(english)
 
     def close(typed):
-        return typed in accepted or len(typed) >= 4 and any(
-            difflib.SequenceMatcher(None, typed, m).ratio() >= TYPO_RATIO for m in accepted
-        )
+        if typed in accepted or typed.replace(" ", "") in {m.replace(" ", "") for m in accepted}:
+            return True
+        return typed not in other_meanings and any(is_slip(typed, m) for m in accepted)
 
     typed = split_meanings(answer)
     return bool(typed) and all(close(t) for t in typed)

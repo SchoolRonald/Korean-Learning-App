@@ -78,19 +78,22 @@ function countAnswer(correct) {
 async function pickChoice(choice) {
   if (!word || answered) return;
   answered = true;
+  const asked = word;
   let result;
   try {
     result = await api("/api/pick", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ word_id: word.id, choice }),
+      body: JSON.stringify({ word_id: asked.id, choice }),
     });
   } catch (e) {
+    if (word !== asked) return;
     answered = false;
     showError(e.message);
     return;
   }
   countAnswer(result.correct);
+  if (word !== asked) return;
   const answer = result.syllables.map((s) => s.expected).join("");
   for (const b of $("choices").children) {
     b.disabled = true;
@@ -111,17 +114,20 @@ async function checkAnswer() {
   const answer = $("answer").value.trim();
   if (!word || answered || !answer) return;
   answered = true;
+  const asked = word;
   $("check").disabled = true;
   try {
     const result = await api("/api/answer", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ word_id: word.id, answer }),
+      body: JSON.stringify({ word_id: asked.id, answer }),
     });
     countAnswer(result.correct);
+    if (word !== asked) return;
     showResult(result);
     refreshDebug();
   } catch (e) {
+    if (word !== asked) return;
     answered = false;
     $("check").disabled = false;
     showError(e.message);

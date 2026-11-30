@@ -206,3 +206,24 @@ def test_every_batch_word_has_three_wrong_choices(conn):
                      [("불", "fire"), ("풀", "grass"), ("말", "horse"), ("달", "moon")])
     for word in batch(conn, lesson=7, size=2):
         assert len(word["wrong"]) == 3 and word["english"] not in {c["english"] for c in word["wrong"]}
+
+
+@pytest.mark.parametrize("english, answer", [
+    ("daughter", "laughter"), ("mountain", "fountain"), ("to sleep", "to sweep"), ("to listen", "to glisten"),
+    ("weather", "leather"),
+])
+def test_a_different_word_is_not_a_typo(english, answer):
+    assert not english_ok(english, answer)
+
+
+@pytest.mark.parametrize("english, answer", [
+    ("teacher", "teahcer"), ("teacher", "teachrr"), ("teacher", "teachet"), ("to separate", "to seperate"),
+    ("friend", "freind"), ("ice cream", "icecream"),
+])
+def test_real_typing_slips_are_accepted(english, answer):
+    assert english_ok(english, answer)
+
+
+def test_another_listed_meaning_is_never_a_typo():
+    assert english_ok("trail", "trial")
+    assert not english_ok("trail", "trial", {"trial"})

@@ -12,7 +12,7 @@ from app.db import DB_PATH, connect, init_db
 from app.drill import CHOICE_BELOW, choices_for, grade_word, record_pick, record_word_attempt
 from app import ask, dashboard, grammar, jev, practice, profile
 from app.checker import answer_variants
-from app.learn import HANGUL, batch, cloze_check, course_map, english_ok, get_word, mark_learned, topic_words
+from app.learn import HANGUL, batch, cloze_check, course_map, english_ok, get_word, mark_learned, topic_words, word_meanings
 from app.llm import LLMError, usage_summary
 from app.memory import ANSWERS_PER_DAY, in_scope, word_stats
 from app.scheduler import TOP_K, next_word, pick_pool
@@ -264,7 +264,7 @@ def api_learn_check(body: LearnCheck):
     if word is None:
         raise HTTPException(404, "Unknown word")
     if body.step == "english":
-        return {"correct": english_ok(word[1], body.answer), "expected": word[1]}
+        return {"correct": english_ok(word[1], body.answer, word_meanings(db())), "expected": word[1]}
     form = answer_variants(word[0])[0]
     if body.index is None or not 0 <= body.index < len(form) or not HANGUL.match(form[body.index]):
         raise HTTPException(400, "Bad cloze index")
