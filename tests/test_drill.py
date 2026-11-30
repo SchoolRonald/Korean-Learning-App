@@ -59,14 +59,16 @@ def client(conn, db_file, monkeypatch):
         yield c
 
 
-def test_api_next_respects_lesson(client):
+def test_api_next_gives_a_learned_word_without_its_answer(client):
     for _ in range(20):
-        body = client.get("/api/next", params={"lesson": 1}).json()
-        assert body["lesson"] == 1 and "hangul" not in body
+        body = client.get("/api/next").json()
+        assert body["lesson"] in (1, 2, 3) and "hangul" not in body
 
 
-def test_api_next_no_words(client):
-    assert client.get("/api/next", params={"lesson": 0}).status_code == 404
+def test_api_next_no_words(client, conn):
+    conn.execute("DELETE FROM learned")
+    conn.commit()
+    assert client.get("/api/next").status_code == 404
 
 
 def test_api_answer_records(client, conn):
@@ -85,14 +87,10 @@ def test_pages_served(client):
     assert "Learn new words" in client.get("/learn/words").text
 
 
-def test_api_lessons(client):
-    assert client.get("/api/lessons").json() == [1, 2, 3]
-
-
 def test_api_next_exclude(client, conn):
     wid = word_id(conn, "물")
     for _ in range(20):
-        assert client.get("/api/next", params={"lesson": 1, "exclude": wid}).json()["id"] != wid
+        assert client.get("/api/next", params={"exclude": wid}).json()["id"] != wid
 
 
 @pytest.fixture
@@ -127,7 +125,7 @@ def test_demonstrative_note(conn, demonstratives):
 def test_api_debug(client, conn):
     water, book = word_id(conn, "물"), word_id(conn, "책")
     client.post("/api/answer", json={"word_id": water, "answer": "물"})
-    body = client.get("/api/debug", params={"lesson": 3, "exclude": water}).json()
+    body = client.get("/api/debug", params={"exclude": water}).json()
     rows = {w["hangul"]: w for w in body["words"]}
     assert rows["물"]["attempts"] == 1 and rows["물"]["confidence"] > 0
     assert {"accuracy", "time_decay", "answer_decay", "gap", "streak", "half_life"} <= rows["물"].keys()

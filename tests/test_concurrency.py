@@ -29,4 +29,4 @@ def test_concurrent_requests(client):
     with ThreadPoolExecutor(max_workers=10) as pool:
         codes = list(pool.map(done, ids * 5))
     assert codes == [200] * len(codes)
-    assert client.get("/api/stats", params={"lesson": 1}).json()["learned"] == 30
+    assert client.get("/api/stats", params={}).json()["learned"] == 30

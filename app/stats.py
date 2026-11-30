@@ -3,8 +3,8 @@ from app.memory import in_scope, word_stats
 LIST_SIZE = 10
 
 
-def summary(conn, max_lesson, now=None, topic_ids=None):
-    all_words = in_scope(word_stats(conn, max_lesson, now), topic_ids)
+def summary(conn, now=None, topic_ids=None):
+    all_words = in_scope(word_stats(conn, now), topic_ids)
     words = [w for w in all_words if w["learned"]]
     practiced = [w for w in words if w["attempts"]]
     weakest = sorted(

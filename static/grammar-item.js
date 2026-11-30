@@ -28,7 +28,7 @@ const PRACTICE_HTML = `
     <div id="drill-lesson-body"></div>
   </details>`;
 
-function initDrill(lessonValue) {
+function initDrill() {
   $("drill").innerHTML = PRACTICE_HTML;
   $("drill-check").addEventListener("click", () => checkItem($("drill-answer").value));
   onEnter($("drill-answer"), () => {
@@ -47,7 +47,7 @@ function initDrill(lessonValue) {
     if (!$("drill-lesson").open || body.childElementCount || !drill || !drill.item) return;
     body.replaceChildren(spinner("Loading the lesson"));
     try {
-      const x = await api(`/api/grammar/explain?point=${encodeURIComponent(drill.item.point.id)}&lesson=${lessonValue()}`);
+      const x = await api(`/api/grammar/explain?point=${encodeURIComponent(drill.item.point.id)}`);
       renderWholeLesson(x, body);
     } catch (e) {
       body.replaceChildren(el("p", e.message, "wrong"));
@@ -215,10 +215,10 @@ function initGrammarDebug() {
 }
 
 async function refreshGrammarDebug() {
-  if (!debugOn || !$("lesson").value) return;
+  if (!debugOn) return;
   let d;
   try {
-    d = await api(`/api/grammar/debug?lesson=${$("lesson").value}${lastPoint ? `&exclude=${encodeURIComponent(lastPoint)}` : ""}`);
+    d = await api(`/api/grammar/debug${lastPoint ? `?exclude=${encodeURIComponent(lastPoint)}` : ""}`);
   } catch (e) {
     $("debug").replaceChildren(el("h2", "Debug"), el("p", e.message, "wrong"));
     return;
@@ -246,7 +246,7 @@ async function refreshGrammarDebug() {
     el("p", "Grammar confidence uses the word formula, counting grammar answers only (practice, review, and " +
       `Sentences). Highlighted: the next review item comes from these (the ${d.pool_size} least confident, not counting ` +
       "the point just answered). Bold: the point just answered.", "muted"),
-    d.points.length ? table : el("p", "No learned grammar points in this scope yet.", "muted"),
+    d.points.length ? table : el("p", "No learned grammar points yet.", "muted"),
     el("h3", "Profile"),
     el("p", `Notes in lesson prompts: ${d.profile.notes.map((n) => `${n.text} (${n.source})`).join("; ") || "none"}. ` +
       `Notes are rewritten after ${d.profile.records_until_update} more record(s).`, "muted"),

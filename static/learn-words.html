@@ -10,24 +10,49 @@
 <nav id="nav" data-page="/learn/words"></nav>
 <h1>Learn new words</h1>
 
-<label>Up to lesson <select id="lesson"></select></label>
-<p class="muted" id="step"></p>
+<div id="picker" hidden>
+  <div class="word-sources" id="sources">
+    <a href="/learn/words" data-tab="course">Course</a>
+    <a href="/learn/words?tab=topic" data-tab="topic">Topic</a>
+  </div>
 
-<div id="target"></div>
-<p id="meaning"></p>
-<div id="typebox">
-  <div id="ghost" aria-hidden="true"></div>
-  <input id="answer" autocomplete="off" autocorrect="off" spellcheck="false">
+  <div id="course-view" hidden>
+    <p class="muted">Words in the order of the HowToStudyKorean course. You can start any lesson.</p>
+    <div id="continue"></div>
+    <ul id="lessons" class="progress-list"></ul>
+  </div>
+
+  <div id="topic-view" hidden>
+    <p class="muted">Type a topic in your own words. The words come from your whole word list.</p>
+    <div class="ask">
+      <input id="topic-name" placeholder="e.g. food, days of the week" autocomplete="off" maxlength="60">
+      <button id="topic-go">Find words</button>
+    </div>
+    <div id="topic-result"></div>
+  </div>
 </div>
-<div>
-  <button id="next" hidden>Next</button>
-  <button id="known" hidden>I already know this word</button>
+
+<div id="session" hidden>
+  <p><a id="back-link"></a></p>
+  <h2 id="session-title"></h2>
+  <p class="muted" id="step"></p>
+  <div id="target"></div>
+  <p id="meaning"></p>
+  <div id="typebox">
+    <div id="ghost" aria-hidden="true"></div>
+    <input id="answer" autocomplete="off" autocorrect="off" spellcheck="false">
+  </div>
+  <div>
+    <button id="next" hidden>Next</button>
+    <button id="known" hidden>I already know this word</button>
+  </div>
+  <div id="result"></div>
+  <p class="muted" id="known-note"></p>
+  <p class="muted">Each word: type it over 3 times, say what it means in English, then fill in a missing syllable.
+  Words you finish here become available in Practice.</p>
 </div>
 
 <div id="feedback"></div>
-<p class="muted" id="known-note"></p>
-<p class="muted">Each word: type it over 3 times, say what it means in English, then fill in a missing syllable.
-Words you finish here become available in Practice.</p>
 
 <script src="/static/common.js"></script>
 <script>
@@ -41,11 +66,14 @@ let waiting = false;  // feedback is showing; Enter or Next moves on
 let busy = false;
 let composing = false;
 let known = [];  // words skipped with "I already know this word" since the last finished batch
+let source = null;  // where new words come from: {query, title, back: {href, text}, empty}
+const params = new URLSearchParams(location.search);
 
 async function startBatch() {
   $("feedback").replaceChildren();
+  $("result").replaceChildren();
   try {
-    words = await api(`/api/learn/batch?${scopeQuery()}`);
+    words = await api(`/api/learn/batch?${source.query}`);
   } catch (e) {
     showError(e.message);
     return;
@@ -91,7 +119,7 @@ function showItem() {
   $("typebox").hidden = false;
   $("next").hidden = true;
   $("known").hidden = false;
-  $("feedback").replaceChildren();
+  $("result").replaceChildren();
   const left = `${queue.length} left in this step`;
   if (phase === "type") {
     $("step").textContent = `Step 1 of 3: type over the gray word (${current.rep}/${REPS}), then space or Enter. ${left}.`;
@@ -168,7 +196,7 @@ async function checkAnswer() {
       if (!r.correct) for (const line of r.feedback) parts.push(el("p", line, "muted"));
     }
     if (!r.correct) queue.push(current);
-    $("feedback").replaceChildren(...parts);
+    $("result").replaceChildren(...parts);
     waiting = true;
     $("answer").disabled = true;
     $("next").hidden = false;
@@ -203,22 +231,22 @@ function showFinished(learned) {
   const skipped = known.length ? [el("p", `Already knew: ${known.map((w) => w.hangul).join(", ")}`, "muted")] : [];
   known = [];
   $("known-note").textContent = "";
+  const back = el("a", source.back.text);
+  back.href = source.back.href;
+  const practice = el("a", "Practice them");
+  practice.href = "/practice/words";
+  const links = el("p", "", "finish-links");
+  links.append(back, practice);
   if (!learned.length) {
     $("step").textContent = "";
-    $("feedback").replaceChildren(
-      el("p", `You've learned every word${topic ? " in this topic" : ""} up to this lesson. Pick a higher lesson${topic ? " or another topic" : ""}, or practice in Practice > Words.`),
-      ...skipped,
-    );
+    $("result").replaceChildren(el("p", source.empty, "correct"), ...skipped, links);
     return;
   }
   $("step").textContent = "Batch complete.";
   const more = el("button", "Learn 5 more");
   more.addEventListener("click", startBatch);
-  const practice = el("a", "Practice them");
-  practice.href = "/practice/words";
-  $("feedback").replaceChildren(
-    el("p", `Learned: ${learned.map((w) => w.hangul).join(", ")}`, "correct"),
-    ...skipped, more, el("span", "  "), practice,
+  $("result").replaceChildren(
+    el("p", `Learned: ${learned.map((w) => w.hangul).join(", ")}`, "correct"), ...skipped, more, links,
   );
   more.focus();
 }
@@ -270,9 +298,115 @@ $("answer").addEventListener("input", () => {
 onEnter($("answer"), onSubmit);
 $("next").addEventListener("click", () => { if (waiting) advance(); });
 $("known").addEventListener("click", markKnown);
-initScope(startBatch)
-  .then((ok) => ok && startBatch())
-  .catch((e) => showError(e.message));
+
+function startSession(chosen) {
+  source = chosen;
+  $("picker").hidden = true;
+  $("session").hidden = false;
+  $("session-title").textContent = source.title;
+  $("back-link").href = source.back.href;
+  $("back-link").textContent = `← ${source.back.text}`;
+  return startBatch();
+}
+
+function progressRow(label, learned, total, href) {
+  const link = el("a", "", "progress-row");
+  link.href = href;
+  const bar = el("span", "", "progress-bar");
+  const fill = el("span");
+  fill.style.width = `${(100 * learned) / total}%`;
+  bar.append(fill);
+  link.append(el("span", label), bar, el("span", learned === total ? `✓ ${total}` : `${learned} of ${total}`, "muted"));
+  const li = el("li");
+  li.append(link);
+  return li;
+}
+
+function continueCard(title, detail, href, text) {
+  const words = el("div");
+  words.append(el("span", detail, "muted"), el("b", title));
+  const card = el("div", "", "continue-card");
+  const go = el("a", text, "button-link");
+  go.href = href;
+  card.append(words, go);
+  return card;
+}
+
+async function showCourse() {
+  const { course } = await api("/api/learn/map");
+  if (!course.lessons.length) {
+    showError("No words loaded. Run the loader first (see README).");
+    return;
+  }
+  const lesson = course.lessons.find((x) => x.lesson === course.continue);
+  $("continue").replaceChildren(lesson
+    ? continueCard(`Lesson ${lesson.lesson}`, `${lesson.total - lesson.learned} new words left`,
+      `/learn/words?lesson=${lesson.lesson}`, "Continue")
+    : el("p", "You have learned every course word.", "correct"));
+  $("lessons").replaceChildren(...course.lessons.map((x) =>
+    progressRow(`Lesson ${x.lesson}`, x.learned, x.total, `/learn/words?lesson=${x.lesson}`)));
+}
+
+async function showTopic(name) {
+  if (!name) return;
+  history.replaceState(null, "", `/learn/words?tab=topic&topic=${encodeURIComponent(name)}`);
+  $("topic-go").disabled = true;
+  $("topic-result").replaceChildren(spinner("Finding words for this topic"));
+  try {
+    const found = await findTopic(name);
+    const list = await api(`/api/learn/topic?topic=${found.id}`);
+    const left = list.filter((w) => !w.learned).length;
+    const nodes = [el("p", `${topicSummary(found)}. ${left} new to you.`)];
+    if (left) {
+      const start = el("button", `Learn ${Math.min(left, 5)} new words`, "primary");
+      start.addEventListener("click", () => startSession({
+        query: `topic=${found.id}`, title: `Topic: ${found.name}`,
+        back: { href: location.pathname + location.search, text: "Back to the topic" },
+        empty: `You have learned every "${found.name}" word.`,
+      }).catch((e) => showError(e.message)));
+      nodes.push(start);
+    }
+    const table = el("table");
+    for (const w of list) {
+      const row = el("tr");
+      row.append(el("td", w.learned ? "✓" : "", "point-check"), el("td", w.hangul, "korean-cell"), el("td", w.english));
+      table.append(row);
+    }
+    $("topic-result").replaceChildren(...nodes, table);
+  } catch (e) {
+    $("topic-result").replaceChildren(el("p", e.message, "wrong"));
+  }
+  $("topic-go").disabled = false;
+}
+
+async function showPicker(tab) {
+  $("picker").hidden = false;
+  for (const link of $("sources").children) link.classList.toggle("on", link.dataset.tab === tab);
+  $(`${tab}-view`).hidden = false;
+  if (tab === "course") {
+    await showCourse();
+    return;
+  }
+  $("topic-go").addEventListener("click", () => showTopic($("topic-name").value.trim()));
+  onEnter($("topic-name"), () => $("topic-go").click());
+  const name = params.get("topic");
+  if (name) {
+    $("topic-name").value = name;
+    await showTopic(name);
+  } else {
+    $("topic-name").focus();
+  }
+}
+
+const lesson = Number(params.get("lesson"));
+(lesson
+  ? startSession({
+    query: `lesson=${lesson}`, title: `Course, lesson ${lesson}`,
+    back: { href: "/learn/words", text: "All lessons" },
+    empty: `You have learned every word in lesson ${lesson}.`,
+  })
+  : showPicker(params.get("tab") === "topic" ? "topic" : "course")
+).catch((e) => showError(e.message));
 </script>
 </body>
 </html>

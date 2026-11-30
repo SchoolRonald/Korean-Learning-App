@@ -10,7 +10,7 @@
 <nav id="nav" data-page="/practice/words"></nav>
 <h1>Spelling drill</h1>
 
-<label>Up to lesson <select id="lesson"></select></label>
+<div id="topic-filter"></div>
 <span class="muted" id="tally"></span>
 
 <div id="prompt"></div>
@@ -37,7 +37,7 @@ async function nextWord() {
   $("check").disabled = false;
   try {
     const exclude = word ? `&exclude=${word.id}` : "";
-    word = await api(`/api/next?${scopeQuery()}${exclude}`);
+    word = await api(`/api/next?${topicQuery()}${exclude}`);
     refreshDebug(word.id);
     $("prompt").textContent = word.english;
   } catch (e) {
@@ -101,8 +101,8 @@ onEnter($("answer"), checkAnswer);
 $("check").addEventListener("click", checkAnswer);
 $("next").addEventListener("click", nextWord);
 initDebug("words");
-initScope(nextWord)
-  .then((ok) => ok && nextWord())
+initTopicFilter(nextWord)
+  .then(nextWord)
   .catch((e) => showError(e.message));
 </script>
 </body>

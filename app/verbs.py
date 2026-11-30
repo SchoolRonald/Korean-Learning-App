@@ -72,10 +72,11 @@ def classify(conn, hangul, english, get=quick_fetch):
 
 
 def word_list_verbs(conn, max_lesson):
-    """Words in scope that are verbs or adjectives, as (dictionary form, english, learned), learned first."""
+    """Learned verbs and adjectives, then unlearned ones up to max_lesson, as (dictionary form, english, learned)."""
     rows = conn.execute(
         """SELECT w.hangul, w.english, l.word_id IS NOT NULL FROM words w LEFT JOIN learned l ON l.word_id = w.id
-           WHERE w.lesson <= ? AND lower(w.english) LIKE 'to %' ORDER BY l.word_id IS NULL, w.lesson, w.id""",
+           WHERE (l.word_id IS NOT NULL OR w.lesson <= ?) AND lower(w.english) LIKE 'to %'
+           ORDER BY l.word_id IS NULL, w.lesson, w.id""",
         (max_lesson,),
     ).fetchall()
     verbs = []

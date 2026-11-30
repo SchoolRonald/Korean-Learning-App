@@ -68,7 +68,7 @@ def client(tmp_path, monkeypatch):
 
 
 def item(client, point=POINT, item_type="fill"):
-    r = client.get(f"/api/grammar/item?point={point['id']}&type={item_type}&lesson=25")
+    r = client.get(f"/api/grammar/item?point={point['id']}&type={item_type}")
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -225,24 +225,24 @@ def test_explain_writes_practice_items_ahead(client, ai, monkeypatch):
                       "examples": [{"korean": "저는 학생이에요.", "english": "e", "highlight": "는", "note": "",
                                     "parts": [], "tokens": []}] * 8}],
     })
-    client.get(f"/api/grammar/explain?point={POINT['id']}&lesson=25")
+    client.get(f"/api/grammar/explain?point={POINT['id']}")
     assert ("grammar-items", TEACHING_MODEL) in ai.calls
 
 
 def test_review_needs_learned_points(client, ai):
-    assert client.get("/api/grammar/review?lesson=25").status_code == 404
+    assert client.get("/api/grammar/review").status_code == 404
 
 
 def test_review_picks_weak_learned_points(client, ai):
     for p in grammar.points()[:4]:
         client.post("/api/grammar/done", json={"point": p["id"]})
-    r = client.get("/api/grammar/review?lesson=25").json()
+    r = client.get("/api/grammar/review").json()
     assert r["point"]["id"] in {p["id"] for p in grammar.points()[:4]}
 
 
 def test_debug_lists_learned_points_with_pool(client, ai):
     client.post("/api/grammar/done", json={"point": POINT["id"]})
-    d = client.get("/api/grammar/debug?lesson=25").json()
+    d = client.get("/api/grammar/debug").json()
     assert [p["id"] for p in d["points"]] == [POINT["id"]] and d["review_pool"] == [POINT["id"]]
 
 
@@ -275,7 +275,7 @@ def test_fix_that_breaks_item_rules_is_dropped(client, monkeypatch):
             v.update(verdict="fix", answers=["을"])
         return verdicts
     monkeypatch.setattr(practice, "call_json", FakeAI(check=check))
-    client.get(f"/api/grammar/item?point={POINT['id']}&type=fill&lesson=25")
+    client.get(f"/api/grammar/item?point={POINT['id']}&type=fill")
     compare = next(i for i in saved() if i["type"] == "compare")
     assert compare["checked"]["verdict"] == "drop" and "item rules" in compare["checked"]["problem"]
 

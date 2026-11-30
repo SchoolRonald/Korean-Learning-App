@@ -34,7 +34,7 @@ def available():
     return bool(os.environ.get("JEV_API_KEY"))
 
 
-def ask(state, questions):
+def ask(state, questions, timeout=TIMEOUT):
     """One Jev call. Returns {question name: probability that it is true}."""
     key = os.environ.get("JEV_API_KEY")
     if not key:
@@ -43,7 +43,7 @@ def ask(state, questions):
             "questions": {name: {"type": "noul", **q} for name, q in questions.items()}}
     start = time.perf_counter()
     try:
-        response = httpx.post(URL, json=body, timeout=TIMEOUT, headers={"Authorization": f"Bearer {key}"})
+        response = httpx.post(URL, json=body, timeout=timeout, headers={"Authorization": f"Bearer {key}"})
     except httpx.HTTPError as e:
         raise JevError(f"Could not reach Jev: {e}")
     seconds = time.perf_counter() - start

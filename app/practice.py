@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from app import conjugate, grammar, jev, verbs
 from app.checker import korean_problems
 from app.drill import now_iso
+from app.learn import course_position
 from app.llm import TEACHING_MODEL, LLMError, call_json
 from app.memory import ANSWERS_PER_DAY, confidence_parts
 from app.sentences import compact, parse_verdict
@@ -223,11 +224,11 @@ def clean_item(item_type, raw):
     return {"prompt": prompt, "answers": answers, "reason": text["reason"]}
 
 
-def write_batch(conn, point, max_lesson):
+def write_batch(conn, point):
     by_id = grammar.curriculum()[0]
     wanted = ai_types_for(point)
     related = "\n".join(f"- {by_id[r]['title']} ({by_id[r]['pattern']}): {by_id[r]['summary']}" for r in point["related"])
-    prompt = (grammar.point_context(conn, point, max_lesson)
+    prompt = (grammar.point_context(conn, point)
               + ("\n\nRelated points for compare items:\n" + related if related else "")
               + "\n\nTypes to write: " + ", ".join(wanted))
     data = call_json("grammar-items", ITEMS_SYSTEM, prompt, ITEMS_SCHEMA, max_tokens=6000, effort="medium",
@@ -329,7 +330,7 @@ def unseen_items(conn, point_id, item_type=None):
     return [r for r in rows if servable(r)]
 
 
-def ensure_items(conn, point, max_lesson, item_type=None):
+def ensure_items(conn, point, item_type=None):
     """Writes a new batch when the wanted type has no unseen item left, or (with no type, for the
     background prefetch) when the point has no unseen item at all. The prefetch never writes just
     because one type ran out, so a type the check keeps dropping cannot cost a batch on every visit.
@@ -340,12 +341,12 @@ def ensure_items(conn, point, max_lesson, item_type=None):
             check_items(conn, point, waiting)
         have = {row["type"] for row in unseen_items(conn, point["id"])}
         if (item_type and item_type not in have) or (not item_type and not have):
-            write_batch(conn, point, max_lesson)
+            write_batch(conn, point)
 
 
-def prefetch_items(conn, point_id, max_lesson):
+def prefetch_items(conn, point_id):
     try:
-        ensure_items(conn, grammar.get_point(point_id), max_lesson)
+        ensure_items(conn, grammar.get_point(point_id))
     except (LLMError, grammar.GrammarError):
         pass
 
@@ -355,14 +356,15 @@ def present_item(row, point):
             "type": row["type"], "type_name": TYPE_NAMES[row["type"]], **json.loads(row["prompt"])}
 
 
-def conjugate_item(conn, point, max_lesson, rng=random):
+def conjugate_item(conn, point, rng=random):
     """A conjugation drill made by the engine, not the AI: free, exact, and never repeats a batch."""
     spec = CONJ_POINTS[point["id"]]
+    position = course_position(conn)
     endings = list(spec["endings"])
     rng.shuffle(endings)
     for ending in endings:
         adjective = True if ending in conjugate.ADJECTIVE_ONLY else False if ending in conjugate.VERB_ONLY else None
-        candidates = verbs.drill_verbs(conn, max_lesson, spec.get("classes"), adjective, rng)
+        candidates = verbs.drill_verbs(conn, position, spec.get("classes"), adjective, rng)
         learned = [v for v in candidates if v["learned"]]
         rng.shuffle(candidates)
         for verb in (rng.sample(learned, min(len(learned), 3)) if learned else []) + candidates:
@@ -384,18 +386,18 @@ def conjugate_item(conn, point, max_lesson, rng=random):
     return None
 
 
-def get_item(conn, point_id, item_type, max_lesson, rng=random):
+def get_item(conn, point_id, item_type, rng=random):
     point = grammar.get_point(point_id)
     if item_type not in types_for(point):
         item_type = rng.choice([t for t in ai_types_for(point) if t != "compare"])
     if item_type == "conjugate":
-        made = conjugate_item(conn, point, max_lesson, rng)
+        made = conjugate_item(conn, point, rng)
         if made:
             return made
         item_type = "fill"
     rows = unseen_items(conn, point_id, item_type)
     if not rows:
-        ensure_items(conn, point, max_lesson, item_type)
+        ensure_items(conn, point, item_type)
         rows = unseen_items(conn, point_id, item_type) or unseen_items(conn, point_id)
     if not rows:
         raise LLMError("No practice items are available for this point yet. Try again.")
@@ -494,8 +496,8 @@ def record(conn, point_id, item_id, source, answer, verdict, ts=None):
     conn.commit()
 
 
-def point_stats(conn, max_lesson, now=None, learned_only=True):
-    """Every point in scope with its confidence, from grammar answers only."""
+def point_stats(conn, now=None, learned_only=True):
+    """Every point with its confidence, from grammar answers only."""
     now = now or datetime.now(timezone.utc)
     rows = conn.execute("SELECT id, point_id, correct, ts FROM grammar_attempts ORDER BY id").fetchall()
     total = len(rows)
@@ -514,7 +516,7 @@ def point_stats(conn, max_lesson, now=None, learned_only=True):
     learned = grammar.learned_points(conn)
     result = []
     for p in grammar.points():
-        if p["lesson"] > max_lesson or (learned_only and p["id"] not in learned):
+        if learned_only and p["id"] not in learned:
             continue
         s = per.get(p["id"], {"attempts": 0, "fails": 0, "streak": 0, "last_correct": None, "last_index": None,
                               "last_seen": None})
@@ -527,7 +529,7 @@ def point_stats(conn, max_lesson, now=None, learned_only=True):
 
 
 def point_confidence(conn, point_id):
-    for p in point_stats(conn, 10 ** 6, learned_only=False):
+    for p in point_stats(conn, learned_only=False):
         if p["id"] == point_id:
             return p["confidence"]
     return 0.0
@@ -542,26 +544,26 @@ def review_pool(stats, exclude=None):
     return [p["id"] for p in ranked if p["confidence"] <= cutoff]
 
 
-def review_item(conn, max_lesson, exclude=None, rng=random):
+def review_item(conn, exclude=None, rng=random):
     """A practice item for a weak learned point, or None when there is none to review."""
-    stats = point_stats(conn, max_lesson)
+    stats = point_stats(conn)
     pool = review_pool(stats, exclude)
     if not pool:
         return None
     point = grammar.get_point(rng.choice(pool))
-    return get_item(conn, point["id"], rng.choice(types_for(point)), max_lesson, rng)
+    return get_item(conn, point["id"], rng.choice(types_for(point)), rng)
 
 
-def debug(conn, max_lesson, exclude=None):
-    stats = sorted(point_stats(conn, max_lesson), key=lambda p: (p["confidence"], p["lesson"]))
+def debug(conn, exclude=None):
+    stats = sorted(point_stats(conn), key=lambda p: (p["confidence"], p["lesson"]))
     return {"points": stats, "review_pool": review_pool(stats, exclude), "pool_size": REVIEW_POOL,
             "answers_per_day": ANSWERS_PER_DAY}
 
 
-def grammar_summary(conn, max_lesson):
-    """Grammar progress for the Stats tab: points in scope, learned ones by confidence."""
-    learned = sorted(point_stats(conn, max_lesson), key=lambda p: (p["confidence"], p["lesson"]))
-    total = sum(1 for p in grammar.points() if p["lesson"] <= max_lesson)
+def grammar_summary(conn):
+    """Grammar progress for the Progress page: all points, learned ones by confidence."""
+    learned = sorted(point_stats(conn), key=lambda p: (p["confidence"], p["lesson"]))
+    total = len(grammar.points())
     return {"total": total, "learned": len(learned),
             "avg_confidence": sum(p["confidence"] for p in learned) / len(learned) if learned else 0.0,
             "weakest": learned[:5], "points": learned}

@@ -12,13 +12,13 @@ from app.db import DB_PATH, connect, init_db
 from app.drill import grade_word, record_word_attempt
 from app import ask, dashboard, grammar, jev, practice, profile
 from app.checker import answer_variants
-from app.learn import HANGUL, batch, cloze_check, english_ok, get_word, mark_learned
+from app.learn import HANGUL, batch, cloze_check, course_map, english_ok, get_word, mark_learned, topic_words
 from app.llm import LLMError, usage_summary
 from app.memory import ANSWERS_PER_DAY, in_scope, word_stats
 from app.scheduler import TOP_K, next_word, pick_pool
 from app.sentences import FOCUS_COUNT, NotReady, explain_sentence, focus_pool, get_sentence, grade_sentence, prefetch
 from app.stats import summary
-from app.topics import TopicError, resolve, topic_word_ids
+from app.topics import TopicError, ranked_ids, resolve, topic_word_ids
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
@@ -38,16 +38,16 @@ def db():
     return conns[db_path]
 
 
-def prefetch_in_background(lesson, topic_ids):
-    prefetch(db(), lesson, topic_ids)
+def prefetch_in_background(topic_ids):
+    prefetch(db(), topic_ids)
 
 
-def prefetch_grammar(point_id, lesson):
-    grammar.prefetch_after(db(), point_id, lesson)
+def prefetch_grammar(point_id):
+    grammar.prefetch_after(db(), point_id)
 
 
-def prefetch_items(point_id, lesson):
-    practice.prefetch_items(db(), point_id, lesson)
+def prefetch_items(point_id):
+    practice.prefetch_items(db(), point_id)
 
 
 def scope_ids(topic):
@@ -98,7 +98,6 @@ class LearnDone(BaseModel):
 
 class TopicRequest(BaseModel):
     name: str
-    lesson: int
 
 
 class SentenceAnswer(BaseModel):
@@ -112,7 +111,6 @@ class GrammarPoint(BaseModel):
 
 class GrammarRequest(BaseModel):
     point: str
-    lesson: int
     request: str = ""
 
 
@@ -126,7 +124,6 @@ class GrammarAnswer(BaseModel):
 class AskQuestion(BaseModel):
     chat: int | None = None
     question: str
-    lesson: int
 
 
 class ProfileChange(BaseModel):
@@ -150,7 +147,6 @@ class GoalChange(BaseModel):
 
 class GrammarQuestion(BaseModel):
     point: str
-    lesson: int
     question: str
     explanation_id: int | None = None
 
@@ -202,17 +198,12 @@ def health():
     return {"status": "ok"}
 
 
-@app.get("/api/lessons")
-def api_lessons():
-    return [r[0] for r in db().execute("SELECT DISTINCT lesson FROM words ORDER BY lesson")]
-
-
 @app.get("/api/next")
-def api_next(lesson: int, exclude: int | None = None, topic: int | None = None):
-    word = next_word(db(), lesson, exclude=exclude, topic_ids=scope_ids(topic))
+def api_next(exclude: int | None = None, topic: int | None = None):
+    word = next_word(db(), exclude=exclude, topic_ids=scope_ids(topic))
     if word is None:
-        where = "in this topic " if topic is not None else ""
-        raise HTTPException(404, f"No learned words {where}up to lesson {lesson}. Learn some first in Learn > Words.")
+        where = " in this topic" if topic is not None else ""
+        raise HTTPException(404, f"No learned words{where} yet. Learn some first in Learn > Words.")
     return {"id": word["id"], "english": word["english"], "lesson": word["lesson"]}
 
 
@@ -225,9 +216,25 @@ def api_answer(body: WordAnswer):
     return result
 
 
+@app.get("/api/learn/map")
+def api_learn_map():
+    return {"course": course_map(db())}
+
+
+@app.get("/api/learn/topic")
+def api_learn_topic(topic: int):
+    scope_ids(topic)
+    return topic_words(db(), ranked_ids(db(), topic))
+
+
 @app.get("/api/learn/batch")
-def api_learn_batch(lesson: int, topic: int | None = None):
-    return batch(db(), lesson, scope_ids(topic))
+def api_learn_batch(lesson: int | None = None, topic: int | None = None):
+    if (lesson is None) == (topic is None):
+        raise HTTPException(400, "Choose a lesson or a topic.")
+    if topic is None:
+        return batch(db(), lesson=lesson)
+    scope_ids(topic)
+    return batch(db(), topic_ids=ranked_ids(db(), topic))
 
 
 @app.post("/api/learn/check")
@@ -252,16 +259,16 @@ def api_learn_done(body: LearnDone):
 
 
 @app.get("/api/sentence")
-def api_sentence(lesson: int, background: BackgroundTasks, exclude: int | None = None, topic: int | None = None):
+def api_sentence(background: BackgroundTasks, exclude: int | None = None, topic: int | None = None):
     topic_ids = scope_ids(topic)
     try:
-        sentence = get_sentence(db(), lesson, exclude, topic_ids)
+        sentence = get_sentence(db(), exclude, topic_ids)
     except NotReady as e:
         raise HTTPException(404, str(e))
     except LLMError as e:
         raise HTTPException(503, str(e))
     # Runs after the response is sent.
-    background.add_task(prefetch_in_background, lesson, topic_ids)
+    background.add_task(prefetch_in_background, topic_ids)
     return {**sentence, "llm": usage_summary()}
 
 
@@ -285,14 +292,14 @@ def api_sentence_why(body: SentenceWhy):
 
 
 @app.get("/api/stats")
-def api_stats(lesson: int, topic: int | None = None):
-    return {**summary(db(), lesson, topic_ids=scope_ids(topic)),
-            "grammar": practice.grammar_summary(db(), lesson), "notes": profile.notes(db())}
+def api_stats(topic: int | None = None):
+    return {**summary(db(), topic_ids=scope_ids(topic)),
+            "grammar": practice.grammar_summary(db()), "notes": profile.notes(db())}
 
 
 @app.get("/api/dashboard")
-def api_dashboard(lesson: int, tz: int = Query(0, ge=-14 * 60, le=14 * 60)):
-    return dashboard.dashboard(db(), lesson, tz)
+def api_dashboard(tz: int = Query(0, ge=-14 * 60, le=14 * 60)):
+    return dashboard.dashboard(db(), tz)
 
 
 @app.post("/api/dashboard/goal")
@@ -304,7 +311,7 @@ def api_dashboard_goal(body: GoalChange):
 @app.post("/api/topics")
 def api_topics(body: TopicRequest):
     try:
-        return {**resolve(db(), body.name, body.lesson), "llm": usage_summary()}
+        return {**resolve(db(), body.name), "llm": usage_summary()}
     except TopicError as e:
         raise HTTPException(404, str(e))
     except LLMError as e:
@@ -332,7 +339,7 @@ def api_ask_chat(chat: int):
 
 @app.post("/api/ask")
 def api_ask(body: AskQuestion):
-    return {**ask_call(ask.ask, db(), body.question, body.lesson, body.chat), "llm": usage_summary()}
+    return {**ask_call(ask.ask, db(), body.question, body.chat), "llm": usage_summary()}
 
 
 @app.get("/api/usage")
@@ -351,30 +358,30 @@ def grammar_call(fn, *args):
 
 
 @app.get("/api/grammar/outline")
-def api_grammar_outline(lesson: int):
-    return grammar.outline(db(), lesson)
+def api_grammar_outline():
+    return grammar.outline(db())
 
 
 @app.get("/api/grammar/point")
-def api_grammar_point(id: str, lesson: int, background: BackgroundTasks):
+def api_grammar_point(id: str, background: BackgroundTasks):
     point = grammar_call(grammar.get_point, id)
     # Writes the following point's lesson while the learner studies this one.
-    background.add_task(prefetch_grammar, id, lesson)
+    background.add_task(prefetch_grammar, id)
     return {"point": {**grammar.present_point(db(), point), "practice_plan": practice.practice_plan(point)},
             "custom": grammar.custom_explanations(db(), id)}
 
 
 @app.get("/api/grammar/explain")
-def api_grammar_explain(point: str, lesson: int, background: BackgroundTasks):
-    result = grammar_call(grammar.lesson, db(), point, lesson)
+def api_grammar_explain(point: str, background: BackgroundTasks):
+    result = grammar_call(grammar.lesson, db(), point)
     # The practice items are written while the learner reads the lesson.
-    background.add_task(prefetch_items, point, lesson)
+    background.add_task(prefetch_items, point)
     return {**result, "llm": usage_summary()}
 
 
 @app.post("/api/grammar/explain")
 def api_grammar_explain_custom(body: GrammarRequest, background: BackgroundTasks):
-    result = grammar_call(grammar.custom_explanation, db(), body.point, body.lesson, body.request)
+    result = grammar_call(grammar.custom_explanation, db(), body.point, body.request)
     kind = "like" if result["request"] else "differently"
     note_behavior(background, kind, body.point, result["request"] or "")
     return {**result, "llm": usage_summary()}
@@ -392,18 +399,18 @@ def note_behavior(background, kind, point_id, detail="", correct=None):
 
 @app.post("/api/grammar/ask")
 def api_grammar_ask(body: GrammarQuestion):
-    result = grammar_call(grammar.ask, db(), body.point, body.lesson, body.question, body.explanation_id)
+    result = grammar_call(grammar.ask, db(), body.point, body.question, body.explanation_id)
     return {**result, "llm": usage_summary()}
 
 
 @app.get("/api/grammar/item")
-def api_grammar_item(point: str, type: str, lesson: int):
-    return {**grammar_call(practice.get_item, db(), point, type, lesson), "llm": usage_summary()}
+def api_grammar_item(point: str, type: str):
+    return {**grammar_call(practice.get_item, db(), point, type), "llm": usage_summary()}
 
 
 @app.get("/api/grammar/review")
-def api_grammar_review(lesson: int, exclude: str | None = None):
-    item = grammar_call(practice.review_item, db(), lesson, exclude)
+def api_grammar_review(exclude: str | None = None):
+    item = grammar_call(practice.review_item, db(), exclude)
     if item is None:
         raise HTTPException(404, "No learned grammar points to review yet.")
     return {**item, "llm": usage_summary()}
@@ -447,8 +454,8 @@ def api_grammar_why(body: GrammarWhy):
 
 
 @app.get("/api/grammar/debug")
-def api_grammar_debug(lesson: int, exclude: str | None = None):
-    return {**practice.debug(db(), lesson, exclude), "profile": profile.summary(db())}
+def api_grammar_debug(exclude: str | None = None):
+    return {**practice.debug(db(), exclude), "profile": profile.summary(db())}
 
 
 @app.post("/api/grammar/done")
@@ -458,17 +465,17 @@ def api_grammar_done(body: GrammarPoint):
 
 
 @app.get("/api/debug")
-def api_debug(lesson: int, topic: int | None = None, exclude: int | None = None):
+def api_debug(topic: int | None = None, exclude: int | None = None):
     """For the demo's debug panel: every learned word in scope with its confidence broken down,
     least confident first, and which words the next pick (or sentence focus) can come from."""
     conn = db()
     topic_ids = scope_ids(topic)
-    words = sorted(in_scope(word_stats(conn, lesson), topic_ids, learned_only=True),
+    words = sorted(in_scope(word_stats(conn), topic_ids, learned_only=True),
                    key=lambda w: (w["confidence"], w["lesson"], w["id"]))
     return {
         "words": words,
         "next_pool": pick_pool(words, exclude),
-        "focus_pool": [w[0] for w in focus_pool(conn, lesson, topic_ids)],
+        "focus_pool": [w[0] for w in focus_pool(conn, topic_ids)],
         "top_k": TOP_K,
         "focus_count": FOCUS_COUNT,
         "answers_per_day": ANSWERS_PER_DAY,

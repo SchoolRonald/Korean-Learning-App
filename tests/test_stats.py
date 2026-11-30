@@ -96,18 +96,17 @@ def test_summary_lists(conn):
     answer(conn, "물", [False, False, True], last_day=1)  # fail rate 2/3
     answer(conn, "책", [False, True, True, True], last_day=10)  # fail rate 1/4, oldest
     answer(conn, "개", [True, True], last_day=0)  # never failed
-    answer(conn, "학교", [False], last_day=0)  # lesson 2, outside range
-    s = summary(conn, 1, NOW)
-    assert (s["total"], s["practiced"]) == (4, 3)
+    s = summary(conn, NOW)
+    assert (s["total"], s["practiced"]) == (5, 3)
     assert [w["hangul"] for w in s["weakest"]] == ["물", "책"]
     assert [w["hangul"] for w in s["stale"]] == ["책", "물", "개"]
-    assert s["words"][0]["hangul"] == "집" and s["words"][0]["confidence"] == 0
+    assert {w["hangul"] for w in s["words"][:2]} == {"집", "학교"} and s["words"][1]["confidence"] == 0
     assert [w["confidence"] for w in s["words"]] == sorted(w["confidence"] for w in s["words"])
-    assert s["avg_confidence"] == pytest.approx(sum(w["confidence"] for w in s["words"]) / 4)
+    assert s["avg_confidence"] == pytest.approx(sum(w["confidence"] for w in s["words"]) / 5)
 
 
-def test_summary_empty_range(conn):
-    s = summary(conn, 0, NOW)
+def test_summary_with_no_words_in_the_topic(conn):
+    s = summary(conn, NOW, topic_ids=set())
     assert s["total"] == 0 and s["avg_confidence"] == 0 and s["words"] == []
 
 
@@ -115,7 +114,7 @@ def test_api_stats_and_page(conn, db_file, monkeypatch):
     monkeypatch.setattr(main, "db_path", db_file)
     answer(conn, "물", [False])
     with TestClient(main.app) as client:
-        body = client.get("/api/stats", params={"lesson": 1}).json()
+        body = client.get("/api/stats", params={}).json()
         assert body["weakest"][0]["hangul"] == "물"
         assert "Stats" in client.get("/stats").text
 
@@ -148,21 +147,21 @@ def test_answers_counted_since_last_correct(conn):
 
 def test_never_correct_is_zero(conn):
     answer(conn, "물", [False, False])
-    w = next(w for w in summary(conn, 1, NOW)["words"] if w["hangul"] == "물")
+    w = next(w for w in summary(conn, NOW)["words"] if w["hangul"] == "물")
     assert w["confidence"] == 0 and w["accuracy"] == pytest.approx(1 / 4)
 
 
 def test_other_answers_lower_confidence(conn):
     answer(conn, "물", [True])
-    before = {w["hangul"]: w["confidence"] for w in summary(conn, 1, NOW)["words"]}["물"]
+    before = {w["hangul"]: w["confidence"] for w in summary(conn, NOW)["words"]}["물"]
     answer(conn, "책", [True] * 10)
-    after = {w["hangul"]: w for w in summary(conn, 1, NOW)["words"]}["물"]
+    after = {w["hangul"]: w for w in summary(conn, NOW)["words"]}["물"]
     # streak 1: half-life 2 -> 20 answers, so 10 other answers take it to 1/sqrt(2)
     assert after["gap"] == 10 and after["confidence"] == pytest.approx(before * 0.5 ** 0.5, rel=0.01)
 
 
 def word_confidence(conn, hangul, now):
-    return next(w for w in word_stats(conn, 99, now) if w["hangul"] == hangul)["confidence"]
+    return next(w for w in word_stats(conn, now) if w["hangul"] == hangul)["confidence"]
 
 
 @pytest.mark.parametrize("seed", range(40))

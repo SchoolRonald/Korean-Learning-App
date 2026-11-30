@@ -5,7 +5,8 @@ from fastapi.testclient import TestClient
 
 import app.main as main
 from app.db import connect, init_db
-from app.learn import batch, cloze, cloze_check, english_ok, mark_learned
+from app import grammar
+from app.learn import batch, cloze, cloze_check, course_map, course_position, english_ok, mark_learned
 
 
 @pytest.fixture
@@ -85,19 +86,64 @@ def test_cloze_check():
     assert not whole["correct"] and whole["feedback"] == ["Syllable 2: expected 생, you typed 샹 (vowel wrong)"]
 
 
-def test_batch_order_scope_and_form(conn):
-    words = batch(conn, 2)
-    assert [w["hangul"] for w in words] == ["선생님", "물", "아기 / 애기"]
-    assert words[2]["form"] == "아기"
-    assert words[1]["cloze"] is None and words[0]["cloze"]["masked"].count("_") == 1
-    assert [w["hangul"] for w in batch(conn, 2, size=1)] == ["선생님"]
-    assert [w["hangul"] for w in batch(conn, 3, topic_ids={word_id(conn, "학교")})] == ["학교"]
+def test_batch_order_and_form(conn):
+    words = batch(conn, lesson=1)
+    assert [w["hangul"] for w in words] == [r[0] for r in conn.execute("SELECT hangul FROM words WHERE lesson = 1 ORDER BY id")]
+    assert [w["hangul"] for w in batch(conn, size=3)] == ["선생님", "물", "아기 / 애기"]
+    assert batch(conn, size=3)[2]["form"] == "아기"
+    assert batch(conn, size=3)[1]["cloze"] is None and batch(conn, size=1)[0]["cloze"]["masked"].count("_") == 1
+
+
+def test_batch_from_one_lesson_holds_only_that_lesson(conn):
+    assert {w["lesson"] for w in batch(conn, lesson=2)} == {2}
+
+
+def test_batch_from_a_topic_keeps_the_topic_order(conn):
+    ids = [word_id(conn, "학교"), word_id(conn, "선생님")]
+    assert [w["hangul"] for w in batch(conn, topic_ids=ids)] == ["학교", "선생님"]
+
+
+def finish(conn, hangul, when):
+    mark_learned(conn, word_id(conn, hangul), ts=when)
+
+
+def test_course_map_starts_at_the_first_lesson(conn):
+    data = course_map(conn)
+    assert data["continue"] == 1 and all(x["learned"] == 0 for x in data["lessons"])
+
+
+def test_course_map_continues_the_latest_lesson(conn):
+    last = conn.execute("SELECT max(lesson) FROM words").fetchone()[0]
+    conn.execute("INSERT INTO words (hangul, english, lesson) VALUES ('가', 'a', 9), ('나', 'b', 9)")
+    finish(conn, "가", "2026-10-02")
+    assert course_map(conn)["continue"] == 9 and last >= 1
+
+
+def test_course_map_goes_back_to_the_first_unfinished_lesson(conn):
+    conn.execute("INSERT INTO words (hangul, english, lesson) VALUES ('가', 'a', 9)")
+    finish(conn, "가", "2026-10-02")  # lesson 9 is now complete
+    assert course_map(conn)["continue"] == 1
+
+
+def test_course_map_has_nothing_to_continue_when_all_is_learned(conn):
+    conn.execute("INSERT INTO learned (word_id, learned_at) SELECT id, '2026-10-01' FROM words")
+    assert course_map(conn)["continue"] is None
+
+
+def test_course_position_follows_learned_words_and_grammar(conn):
+    assert course_position(conn) == 1
+    conn.execute("INSERT INTO words (hangul, english, lesson) VALUES ('가', 'a', 9)")
+    finish(conn, "가", "2026-10-02")
+    assert course_position(conn) == 9
+    point = next(p for p in grammar.points() if p["lesson"] == 12)
+    grammar.mark_learned(conn, point["id"])
+    assert course_position(conn) == 12
 
 
 def test_batch_skips_learned(conn):
     mark_learned(conn, word_id(conn, "선생님"))
     mark_learned(conn, word_id(conn, "선생님"))  # idempotent
-    assert [w["hangul"] for w in batch(conn, 1)] == ["물"]
+    assert [w["hangul"] for w in batch(conn, lesson=1)] == ["물"]
 
 
 @pytest.fixture
@@ -108,7 +154,7 @@ def client(conn, db_file, monkeypatch):
 
 
 def test_api_learn_flow(client, conn):
-    assert client.get("/api/next", params={"lesson": 1}).status_code == 404
+    assert client.get("/api/next", params={}).status_code == 404
     words = client.get("/api/learn/batch", params={"lesson": 1}).json()
     teacher = words[0]
     r = client.post("/api/learn/check", json={"word_id": teacher["id"], "step": "english", "answer": "a teacher"}).json()
@@ -117,7 +163,7 @@ def test_api_learn_flow(client, conn):
     r = client.post("/api/learn/check", json={"word_id": teacher["id"], "step": "cloze", "answer": "선생님"[i], "index": i})
     assert r.json()["correct"]
     assert client.post("/api/learn/done", json={"word_id": teacher["id"]}).json() == {"ok": True}
-    assert client.get("/api/next", params={"lesson": 1}).json()["id"] == teacher["id"]
+    assert client.get("/api/next", params={}).json()["id"] == teacher["id"]
     assert [w["hangul"] for w in client.get("/api/learn/batch", params={"lesson": 1}).json()] == ["물"]
 
 

@@ -11,7 +11,6 @@
 
 <div id="list-view" hidden>
   <h1>Learn grammar</h1>
-  <label>Up to lesson <select id="lesson"></select></label>
   <div id="continue"></div>
   <div id="outline"></div>
 </div>
@@ -91,7 +90,6 @@ let steps = [];
 let stepIndex = 0;
 let writing = false;
 
-const lessonValue = () => Number($("lesson").value);
 const pointHref = (id) => `/learn/grammar?point=${encodeURIComponent(id)}`;
 
 function show(view) {
@@ -106,7 +104,7 @@ function pointLink(p, text, className) {
 
 async function showList() {
   show("list-view");
-  const data = await api(`/api/grammar/outline?lesson=${lessonValue()}`);
+  const data = await api("/api/grammar/outline");
   const card = el("div", "", "continue-card");
   if (data.next) {
     const text = el("div");
@@ -114,12 +112,11 @@ async function showList() {
       el("span", data.next.pattern, "pattern-small"));
     card.append(text, pointLink(data.next, "Start", "button-link"));
   } else {
-    card.append(el("p", `You have learned every grammar point up to lesson ${lessonValue()}. ` +
-      "Choose a higher lesson, or open any point below.", "correct"));
+    card.append(el("p", "You have learned every grammar point. Open any point below to read it again.", "correct"));
   }
   $("continue").replaceChildren(card);
-  $("outline").replaceChildren(...data.lessons.flatMap((group) => {
-    const heading = el("h2", `Lesson ${group.lesson} `, "lesson-heading");
+  $("outline").replaceChildren(...data.lessons.map((group) => {
+    const heading = el("summary", `Lesson ${group.lesson} `, "lesson-heading");
     heading.append(el("span", `${group.learned} of ${group.points.length} learned`, "muted"));
     const list = el("ul", "", "point-list");
     for (const p of group.points) {
@@ -130,12 +127,15 @@ async function showList() {
       li.append(link);
       list.append(li);
     }
-    return [heading, list];
+    const box = el("details");
+    box.open = Boolean(data.next) && group.lesson === data.next.lesson;
+    box.append(heading, list);
+    return box;
   }));
 }
 
 async function openPoint(id) {
-  const data = await api(`/api/grammar/point?id=${encodeURIComponent(id)}&lesson=${lessonValue()}`);
+  const data = await api(`/api/grammar/point?id=${encodeURIComponent(id)}`);
   point = data.point;
   versions = data.custom.map((c, i) => ({ key: `custom-${c.id}`, label: customLabel(c, i), data: c }));
   document.title = `Gongbu · ${point.title}`;
@@ -160,7 +160,7 @@ async function loadMainLesson() {
     "Writing the lesson for this point. This can take up to a minute the first time. After that it is saved."));
   let data;
   try {
-    data = await api(`/api/grammar/explain?point=${encodeURIComponent(point.id)}&lesson=${lessonValue()}`);
+    data = await api(`/api/grammar/explain?point=${encodeURIComponent(point.id)}`);
   } catch (e) {
     const again = el("button", "Try again");
     again.addEventListener("click", loadMainLesson);
@@ -255,7 +255,7 @@ async function rewrite(request) {
     const data = await api("/api/grammar/explain", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ point: point.id, lesson: lessonValue(), request }),
+      body: JSON.stringify({ point: point.id, request }),
     });
     const count = versions.filter((v) => v.key !== "lesson").length;
     const added = { key: `custom-${data.id}`, label: customLabel(data, count), data };
@@ -279,7 +279,7 @@ async function ask() {
     const answer = await api("/api/grammar/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ point: point.id, lesson: lessonValue(), question, explanation_id: version.data.id }),
+      body: JSON.stringify({ point: point.id, question, explanation_id: version.data.id }),
     });
     $("questions").append(renderAnswer(answer));
     $("help-text").value = "";
@@ -307,7 +307,7 @@ function startPractice() {
   return startDrill({
     source: "practice",
     itemUrl: () => (queue.length
-      ? `/api/grammar/item?point=${encodeURIComponent(point.id)}&type=${queue[0]}&lesson=${lessonValue()}`
+      ? `/api/grammar/item?point=${encodeURIComponent(point.id)}&type=${queue[0]}`
       : null),
     meta: () => `Practice · item ${done + 1} of ${total}`,
     shown: () => (done === 0 ? shownExplanation() : null),
@@ -339,10 +339,10 @@ async function finishPoint() {
     body: JSON.stringify({ point: point.id }),
   });
   showLearned(true);
-  const data = await api(`/api/grammar/outline?lesson=${lessonValue()}`);
+  const data = await api("/api/grammar/outline");
   const actions = [];
   if (data.next) actions.push(pointLink(data.next, `Next point: ${data.next.title}`, "button-link"));
-  else actions.push(el("p", `You have learned every grammar point up to lesson ${lessonValue()}.`));
+  else actions.push(el("p", "You have learned every grammar point."));
   const all = el("a", "All grammar points");
   all.href = "/learn/grammar";
   actions.push(all);
@@ -367,19 +367,10 @@ $("practice-go").addEventListener("click", () => startPractice().catch((e) => sh
 $("back-to-lesson").addEventListener("click", backToLesson);
 $("known").addEventListener("click", () => finishPoint().catch((e) => showError(e.message)));
 
-(async () => {
-  initGrammarDebug();
-  initDrill(lessonValue);
-  if (!(await loadLessons())) return;
-  $("lesson").addEventListener("change", () => {
-    saveLesson($("lesson").value);
-    refreshGrammarDebug();
-    showList().catch((e) => showError(e.message));
-  });
-  refreshGrammarDebug();
-  if (requested) await openPoint(requested);
-  else await showList();
-})().catch((e) => showError(e.message));
+initGrammarDebug();
+initDrill();
+refreshGrammarDebug();
+(requested ? openPoint(requested) : showList()).catch((e) => showError(e.message));
 </script>
 </body>
 </html>

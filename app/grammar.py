@@ -207,25 +207,23 @@ def source_view(point):
             "license_url": sources["license_url"], "entries": entries}
 
 
-def outline(conn, max_lesson):
+def outline(conn):
     learned = learned_points(conn)
     lessons = {}
     for p in points():
-        if p["lesson"] > max_lesson:
-            continue
         group = lessons.setdefault(p["lesson"], {"lesson": p["lesson"], "learned": 0, "points": []})
         group["points"].append({"id": p["id"], "title": p["title"], "pattern": p["pattern"],
                                 "learned": p["id"] in learned})
         group["learned"] += p["id"] in learned
-    following = next_point(conn, max_lesson)
+    following = next_point(conn)
     return {"next": {k: following[k] for k in ("id", "lesson", "title", "pattern")} if following else None,
             "lessons": list(lessons.values())}
 
 
-def next_point(conn, max_lesson):
+def next_point(conn):
     learned = learned_points(conn)
     for p in points():
-        if p["lesson"] <= max_lesson and p["id"] not in learned:
+        if p["id"] not in learned:
             return p
     return None
 
@@ -253,15 +251,15 @@ def entry_digest(entry):
     return "\n".join(lines)
 
 
-def point_context(conn, point, max_lesson):
+def point_context(conn, point):
     by_id, sources = curriculum()
     learned = learned_points(conn)
     known_grammar = [p for p in points() if p["id"] in learned and p["id"] != point["id"]]
     digests = [entry_digest(sources["entries"][c]) for c in point["sources"]]
     vocab = conn.execute(
         """SELECT w.hangul, w.english FROM words w JOIN learned l ON l.word_id = w.id
-           WHERE w.lesson <= ? ORDER BY w.lesson DESC, w.id LIMIT ?""",
-        (max_lesson, MAX_VOCAB),
+           ORDER BY l.learned_at DESC, w.id LIMIT ?""",
+        (MAX_VOCAB,),
     ).fetchall()
     return "\n".join([
         f"Grammar point: {point['title']} (pattern: {point['pattern']}, HowToStudyKorean lesson {point['lesson']})",
@@ -400,7 +398,7 @@ def present_explanation(conn, row):
             "request": row["request"], **content}
 
 
-def generate(conn, point, max_lesson, style, request=None, previous=()):
+def generate(conn, point, style, request=None, previous=()):
     if style == LESSON:
         guide = LESSON_GUIDE
     elif request:
@@ -409,7 +407,7 @@ def generate(conn, point, max_lesson, style, request=None, previous=()):
         guide = ("The learner has read these explanations and still wants another way: "
                  + ", ".join(previous) + ". Find a genuinely different angle (an analogy, a story, a contrast "
                  "with English, or taking sentences apart piece by piece) that none of them used.")
-    prompt = f"{point_context(conn, point, max_lesson)}\n\nInstructions: {guide}"
+    prompt = f"{point_context(conn, point)}\n\nInstructions: {guide}"
     note = profile.prompt_note(conn)
     if note:
         prompt += f"\n\n{note}"
@@ -424,7 +422,7 @@ def generate(conn, point, max_lesson, style, request=None, previous=()):
     return conn.execute("SELECT * FROM grammar_explanations WHERE id = ?", (cur.lastrowid,)).fetchone()
 
 
-def lesson_row(conn, point_id, max_lesson):
+def lesson_row(conn, point_id):
     """The point's saved lesson, written on first use. Locked so a prefetch and a page
     asking at the same time make one AI call, not two."""
     point = get_point(point_id)
@@ -432,36 +430,36 @@ def lesson_row(conn, point_id, max_lesson):
     with lock_for(point_id):
         row = conn.execute(query, (point_id, LESSON)).fetchone()
         if row is None:
-            row = generate(conn, point, max_lesson, LESSON)
+            row = generate(conn, point, LESSON)
     return row
 
 
-def lesson(conn, point_id, max_lesson):
-    return present_explanation(conn, lesson_row(conn, point_id, max_lesson))
+def lesson(conn, point_id):
+    return present_explanation(conn, lesson_row(conn, point_id))
 
 
-def point_after(conn, point_id, max_lesson):
-    """The unlearned point in scope that comes after point_id, to write ahead of time."""
+def point_after(conn, point_id):
+    """The unlearned point that comes after point_id, to write ahead of time."""
     learned = learned_points(conn)
     later = False
     for p in points():
-        if later and p["lesson"] <= max_lesson and p["id"] not in learned:
+        if later and p["id"] not in learned:
             return p
         later = later or p["id"] == point_id
     return None
 
 
-def prefetch_after(conn, point_id, max_lesson):
-    following = point_after(conn, point_id, max_lesson)
+def prefetch_after(conn, point_id):
+    following = point_after(conn, point_id)
     if following is None:
         return
     try:
-        lesson_row(conn, following["id"], max_lesson)
+        lesson_row(conn, following["id"])
     except (LLMError, GrammarError):
         pass
 
 
-def custom_explanation(conn, point_id, max_lesson, request=""):
+def custom_explanation(conn, point_id, request=""):
     """A new explanation: from the learner's own request, or (with no request) from a new angle."""
     point = get_point(point_id)
     request = " ".join(request.split())
@@ -469,7 +467,7 @@ def custom_explanation(conn, point_id, max_lesson, request=""):
         raise GrammarError(f"Keep the request under {MAX_REQUEST} characters.")
     previous = [KIND_NAMES.get(r[0], "an explanation") for r in conn.execute(
         "SELECT style FROM grammar_explanations WHERE point_id = ? ORDER BY id", (point_id,))]
-    row = generate(conn, point, max_lesson, "request" if request else "angle", request or None, previous)
+    row = generate(conn, point, "request" if request else "angle", request or None, previous)
     return present_explanation(conn, row)
 
 
@@ -488,12 +486,12 @@ def questions(conn, point_id):
     return [{"question": r[0], **json.loads(r[1])} for r in rows]
 
 
-def ask(conn, point_id, max_lesson, question, explanation_id=None):
+def ask(conn, point_id, question, explanation_id=None):
     point = get_point(point_id)
     question = question.strip()
     if not question or len(question) > MAX_QUESTION:
         raise GrammarError(f"Ask a question of 1 to {MAX_QUESTION} characters.")
-    prompt = point_context(conn, point, max_lesson)
+    prompt = point_context(conn, point)
     if explanation_id is not None:
         row = conn.execute("SELECT content FROM grammar_explanations WHERE id = ? AND point_id = ?",
                            (explanation_id, point_id)).fetchone()

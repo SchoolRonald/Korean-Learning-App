@@ -10,7 +10,7 @@
 <nav id="nav" data-page="/progress"></nav>
 <h1>Progress</h1>
 
-<label>Up to lesson <select id="lesson"></select></label>
+<div id="topic-filter"></div>
 <p id="summary"></p>
 
 <h2>Weakest words</h2>
@@ -156,7 +156,7 @@ function scrollToHashOnce() {
 
 async function loadStats() {
   try {
-    const s = await api(`/api/stats?${scopeQuery()}`);
+    const s = await api(`/api/stats?${topicQuery()}`);
     $("summary").textContent =
       `Learned ${s.learned} of ${s.total} words, practiced ${s.practiced}. Average confidence of learned words ${pct(s.avg_confidence)}.`;
     $("weakest").replaceChildren(table(s.weakest, [
@@ -183,8 +183,8 @@ async function loadStats() {
   }
 }
 
-initScope(loadStats)
-  .then((ok) => ok && loadStats())
+initTopicFilter(loadStats)
+  .then(loadStats)
   .catch((e) => showError(e.message));
 </script>
 </body>
