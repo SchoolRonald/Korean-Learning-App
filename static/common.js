@@ -26,6 +26,7 @@ const MENU = [
 const SETTINGS = { romanization: false, debugToggle: true, multipleChoice: true };
 
 function setting(name) {
+  if (name === "darkMode") return prefersDark();
   try {
     const saved = localStorage.getItem(`setting.${name}`);
     return saved === null ? SETTINGS[name] : saved === "1";

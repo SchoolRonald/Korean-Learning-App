@@ -122,6 +122,7 @@ History:
 - 2026-10-15: confidence replaced the spec's score.
 - 2026-11-03: answer decay was added, and both decays changed to count from the last correct answer.
 - 2026-11-09: Sentence answers started to count, with one verdict for each word.
+- 2026-11-29: accuracy changed to cover only the last 10 answers (D-017).
 
 **Consequences:**
 
@@ -325,3 +326,46 @@ History:
 - Accuracy, fail rate and the mistake lists use typed answers only.
 - Something that counts all activity must include `word_picks`.
 
+
+## D-017: Old mistakes stop counting
+
+- **Date:** 2026-11-29
+- **Status:** Accepted
+
+**Context:** Accuracy and the weak lists used every answer ever given. One old miss kept a word on the weak lists and made it a Sentence focus word, even after many right answers.
+
+**Decision:**
+
+1. Accuracy covers the last 10 answers.
+2. The weak lists show only items missed in their last 5 answers.
+3. Sentence focus words are the least confident words, like every other pick (D-005).
+
+**Consequences:**
+
+- The rule of D-005 still holds. When an old answer leaves the window, a right answer cannot lower accuracy, and a wrong one cannot raise it.
+- Lifetime counts stay in `stats`. Do not use them to rank weakness.
+
+## D-018: Meanings have their own confidence
+
+- **Date:** 2026-11-29
+- **Status:** Accepted
+
+**Context:** Meanings practice asks for the English of a Korean word. Word confidence (D-005) estimates spelling, which this does not show.
+
+**Decision:** Meaning answers go to `meaning_attempts` and give a separate confidence. They count toward the daily goal and activity.
+
+**Consequences:** Something that counts all activity must include `meaning_attempts`. `dashboard.answer_days` is the one list of every answer.
+
+## D-019: The learner can overrule the AI
+
+- **Date:** 2026-11-29
+- **Status:** Accepted
+
+**Context:** AI grades and content are not validated, but they changed confidence with no way back.
+
+**Decision:** The learner can mark a wrong answer as right, and can report a sentence or practice item. Each change first saves the original rows in `corrections`.
+
+**Consequences:**
+
+- A new AI-graded or AI-written feature needs the same two controls.
+- Every list of servable content must leave out rows with `reported` set.

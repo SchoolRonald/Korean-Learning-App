@@ -5,13 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gongbu Settings</title>
 <link rel="stylesheet" href="/static/style.css">
+<script src="/static/theme.js"></script>
 </head>
 <body>
 <nav id="nav" data-page="/settings"></nav>
 <h1>Settings</h1>
 
 <h2>Display</h2>
-<p class="muted">These two are saved in this browser.</p>
+<p class="muted">These are saved in this browser.</p>
+<label class="setting">
+  <input type="checkbox" data-setting="darkMode">
+  <span>
+    <b>Dark mode</b>
+    <span class="muted">Until you change this, the app follows your computer's theme.</span>
+  </span>
+</label>
 <label class="setting">
   <input type="checkbox" data-setting="romanization">
   <span>
@@ -47,7 +55,10 @@ Lessons already written do not change.</p>
 <script>
 for (const box of document.querySelectorAll("[data-setting]")) {
   box.checked = setting(box.dataset.setting);
-  box.addEventListener("change", () => saveSetting(box.dataset.setting, box.checked));
+  box.addEventListener("change", () => {
+    saveSetting(box.dataset.setting, box.checked);
+    applyTheme();
+  });
 }
 
 function showNotes(notes) {

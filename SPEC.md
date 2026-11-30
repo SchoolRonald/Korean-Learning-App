@@ -71,7 +71,7 @@ A word becomes **learned** by finishing it in Learn Words or by "I already know 
 Confidence estimates the chance (0 to 100%) that the learner can spell a word right now:
 
 - confidence = accuracy × time decay × answer decay
-- **Accuracy** = (correct + 1) / (attempts + 2), so one lucky answer is not certainty (1/1 is 67%, 10/10 is 92%).
+- **Accuracy** = (correct + 1) / (attempts + 2) over the last 10 answers, so one lucky answer is not certainty (1/1 is 67%, 10/10 is 92%) and old mistakes stop counting.
 - Both decays count from the **last correct answer**. Time decay halves every half-life in days. Answer decay halves every half-life × 10 answers since then (Words-drill answers to any word, including misses of this one, and Sentence answers), so forgetting also shows within one session.
 - The half-life is 1 after a miss and doubles with each correct answer in a row, up to 64 (64 days, 640 answers).
 - A word never answered correctly is 0%. A wrong answer can never raise confidence and a right answer can never lower it.
@@ -88,6 +88,16 @@ Grammar points have their own confidence with the same formula. See Learn Gramma
 - A pick does not count as a typed answer: it changes no accuracy, streak or fail rate, and it does not decay other words. It counts toward the daily goal and activity.
 
 The Words drill picks the next word at random from the 5 least confident learned words (never the word just answered, unless it is the only one). Unpracticed words are 0%, so newly learned words come up first.
+
+**Weak lists.** Progress and Home list a word or grammar point only when it was missed in its last 5 answers. The most misses come first, then the lowest confidence. Five right answers in a row clear it.
+
+### Corrections
+
+- **I was right** shows under an answer graded wrong or "almost" in Meanings, Sentences and grammar practice. It counts the answer as right. For a sentence, every word and grammar verdict of that answer turns right. In a lesson's practice, it also takes back the repeat that the miss added.
+- **Report** shows in Sentences and grammar practice, and asks to confirm. The sentence or item is never served again. A reported conjugation drill (verb and ending) is not made again. The grades it gave are removed.
+- Before each change, the original rows are saved in the `corrections` table. They show how often the AI was wrong.
+- Confirmations show in the page, in place of the button. The app does not use browser dialogs.
+- API: `POST /api/sentence/accept`, `/api/grammar/accept` and `/api/recall/accept` take `{attempt_id}`. `POST /api/sentence/report {sentence_id}` and `/api/grammar/report {item_id}`.
 
 ### AI usage
 
@@ -205,23 +215,24 @@ A lesson and a topic have their own address, so a reload keeps the place. A batc
   5. **Fill the blank** (words of 2 or more syllables): the word is shown with one random syllable missing (`한_`), in gray in the answer box; the learner types the whole word over it (or just the missing syllable). Not colored while typing, so the blank is not given away.
 - In the two picking steps, the learner clicks a choice or presses its number. The words come in a new random order. The wrong choices are the other words of the batch, topped up from the same lesson and then other lessons when the batch is too small. No choice shares a meaning or a spelling with another. The page marks the right choice and shows the word with its meaning. With romanization on, the word in the first step and each Korean choice in the second show it.
 - A miss in steps 2 to 5 shows the answer and puts the word back at the end of that step. No penalty.
-- **I already know this word** (any step): marks the word learned at once and drops it from the rest of the batch. If the whole batch is skipped, the next batch loads.
+- **I already know this word** (any step): after a confirmation, marks the word learned and drops it from the rest of the batch. If the whole batch is skipped, the next batch loads. Each skipped word has an Undo button.
+- The batch in progress is saved in the browser. A reload continues at the same step, as long as its words are still the next new ones.
 - At the end: "Learned: ...", "Already knew: ...", "Learn 5 more", a link back and a link to practice. When the lesson or topic is done, the page says so.
 
 ### Rules
 
-- The English check is lenient: case, a/an/the, punctuation and apostrophe style are ignored; a meaning is accepted without a leading "to " or "to be " ("big" for "to be big"); bracketed notes may be left out or written out ("that" or "that thing" for "that (thing)"); several meanings may be listed if each is right ("I, me"); a small typo is allowed for answers of 4+ letters.
+- The English check is lenient: case, a/an/the, punctuation and apostrophe style are ignored; a meaning is accepted without a leading "to " or "to be " ("big" for "to be big"); bracketed notes may be left out or written out ("that" or "that thing" for "that (thing)"); several meanings may be listed if each is right ("I, me"); one small typo is allowed in words of 4+ letters: two letters swapped, one missing or extra, a neighboring key, or one vowel for another. Each word's first letter must be right, and a meaning of another listed word is never a typo.
 - Learn Words results do not change confidence. A newly learned word starts at 0%, so the Words drill brings it up first.
 
 ### API
 
-`GET /api/learn/map` (the course lessons with progress), `GET /api/learn/topic?topic` (a topic's words), `GET /api/learn/batch` with one of `lesson` or `topic`, `POST /api/learn/check {word_id, step: english|cloze, answer, index}`, `POST /api/learn/done {word_id}`.
+`GET /api/learn/map` (the course lessons with progress), `GET /api/learn/topic?topic` (a topic's words), `GET /api/learn/batch` with one of `lesson` or `topic`, `POST /api/learn/check {word_id, step: english|cloze, answer, index}`, `POST /api/learn/done {word_id}`, `POST /api/learn/undo {word_id}` (unlearns; the answers are kept).
 
 ### Acceptance criteria
 
 - With nothing learned, Words says to learn some first; after finishing a batch, those words appear in Words.
 - Every one of the 1030 Unit 1 entries accepts its own English text, and its bracketed notes written out; a wrong answer ("dog") is rejected.
-- "I already know this word" marks the word learned immediately.
+- "I already know this word" marks the word learned only after the confirmation.
 - Finishing a batch sends its "done" requests at once without server errors.
 
 ## Learn Grammar (`/learn/grammar`)
@@ -258,7 +269,7 @@ The krdict API: `https://krdict.korean.go.kr/api/search` and `/api/view`, XML re
 
 ### Learned points
 
-- A point becomes **learned** when the learner finishes its practice or presses "I already know this". Learned points are stored in the `grammar_learned` table.
+- A point becomes **learned** when the learner finishes its practice or confirms "I already know this". **Unlearn** on the point's page removes it after a confirmation (`POST /api/grammar/unlearn {point}`), and keeps its answers. Learned points are stored in the `grammar_learned` table.
 - New points come in curriculum order (lesson, then position in the lesson).
 
 ### The lesson
@@ -388,7 +399,7 @@ A row opens `/learn/grammar?point=<id>`, learned or not. Progress, Home and Sent
 1. **Practice this point** starts 4 practice items. For a point the engine supports: Conjugation, Fill the blank, Transform, Translate. For other points: Fill the blank, Compare (or another type when the point has no related points), Spot the error, Translate.
 2. A miss shows the answer and the reason, and puts the item type back at the end, at most twice per type. "← Back to the lesson" and "Show the lesson" are always there.
 3. After the items, the point is learned. The end screen shows "✓ Learned", **Next point** (the next unlearned point) and **All grammar points**.
-4. **I already know this** marks the point learned at once and shows the same end screen.
+4. **I already know this** asks to confirm, then marks the point learned and shows the same end screen.
 
 No review items appear between lessons. Review is a Practice page.
 
@@ -522,6 +533,37 @@ Drill the spelling of learned words, weakest first, with feedback precise enough
 - 일월 is accepted for "January"; 저 is accepted for 그 "that" but 그 is not accepted for 저 "that (when something is far away)".
 - A wrong answer never raises the word's confidence; a right one never lowers it.
 
+## Meanings (`/practice/meanings`)
+
+### Goal
+
+Practice the other direction: read a learned Korean word and recall what it means.
+
+### What the page shows
+
+- A Korean word. The learner types the English and presses Enter, then Enter again for the next word.
+- The result, the full meaning, and the change in meaning confidence. A wrong answer has **I was right**.
+- The optional topic box.
+
+### Rules
+
+- The English check is the one in Learn Words. A spelling that is several words (저: "I" and "that") accepts any of their meanings.
+- Answers are saved in `meaning_attempts`. Meaning confidence uses the same formula as spelling confidence, from these answers only. It does not change spelling confidence (DECISIONS.md D-018).
+- The next word is random among the 5 with the lowest meaning confidence, never the word just answered unless it is the only one.
+- Each answer counts toward the daily goal, activity and streak.
+
+### API
+
+`GET /api/recall/next?topic&exclude`, `POST /api/recall/answer {word_id, answer}`.
+
+## Daily review (`/practice/daily`)
+
+- Home has a **Start daily review** button. The page shows today's progress toward the goal and a Start button.
+- The run moves between Words, Meanings, Grammar review and Sentences. It repeats this order: words, words, meanings, words, grammar, sentences. An activity with nothing to practice is left out. Sentences come up least, because a new one needs a paid AI call.
+- Each practice page shows a bar with today's count, **Skip to the next one** and **Stop**. Its Next button goes to the next step.
+- The run ignores the saved topic. When the goal is reached, Next returns to the daily page, which offers **Keep going**.
+- API: `GET /api/daily?tz` returns the goal and the order. The step number is in the page address (`?daily=N`).
+
 ## Sentences (`/practice/sentences`)
 
 ### Goal
@@ -540,7 +582,7 @@ Practice learned words and learned grammar in context: translate a short English
 ### Rules
 
 - Needs at least 5 learned words (and, with a topic, at least one learned topic word), and every grammar point of Lesson 1 learned. Otherwise the page says what is missing and points to Learn Words or Learn Grammar.
-- **Generation** (one AI call): the vocabulary is the learned words (newest first, up to 2000); 3 focus words are sampled from the 8 weakest (from the topic, if one is set); the 20 most recent sentences are listed to avoid repeats. The AI returns the English, the Korean, and one token per Korean word (form, dictionary form, meaning, matching English words, whether it is a name).
+- **Generation** (one AI call): the vocabulary is the learned words (newest first, up to 2000); 3 focus words are sampled from the 8 least confident (from the topic, if one is set); the 20 most recent sentences are listed to avoid repeats. The AI returns the English, the Korean, and one token per Korean word (form, dictionary form, meaning, matching English words, whether it is a name).
 - **Grammar in generation**: the prompt lists the learned grammar points (id, title, pattern) and says to use only these. One focus point is sampled from the 3 least confident learned points. The AI returns the ids of the points the sentence uses. The server rejects a sentence that lists an unknown or unlearned point, or does not use the focus point. This check trusts the AI's list, so it is labeled unvalidated like the rest of generation.
 - Saved sentences from before this change have no grammar list. They are not served.
 - The server checks the tokens against the list: the list's meaning replaces the AI's; an attached copula is stripped (뭐예요 → 뭐); for a spelling with several entries (저: "I" or "that"), the AI's meaning picks the entry; a list word can never be called a name. A sentence is rejected if it uses no learned word, more than 2 unlearned words (names do not count), no topic word (with a topic), or repeats a saved sentence.
@@ -614,9 +656,9 @@ The page covers everything. It has no lesson selector and no topic box.
 8. **Lesson progress**:
    - a row per lesson with a words bar, a grammar bar and the average confidence of what is learned
    - complete lessons are marked ✓
-9. **Common mistakes**:
-   - the 10 words with the most misses, counting Words-drill answers and Sentence verdicts
-   - the 5 grammar points with the most "incorrect" plus "almost" answers, each linking to the point
+9. **Common mistakes** (see Shared parts: Weak lists):
+   - up to 10 learned words, counting Words-drill answers and Sentence verdicts
+   - up to 5 learned grammar points, each linking to the point
 
 Days are the learner's local days. The page sends the browser's time zone offset, and the server converts the stored UTC times (see DECISIONS.md D-012). Charts are drawn as inline SVG with no chart library.
 
@@ -643,9 +685,9 @@ Show progress for words and grammar, and explain how confidence works.
 ### What the page shows
 
 - Summary: "Learned X of Y words, practiced Z. Average confidence of learned words N%."
-- **Weakest words**: the 10 learned words with the highest fail rate (words with at least one miss), counting Words-drill answers and Sentence verdicts, with fails/attempts and confidence.
+- **Weakest words**: up to 10 learned words from the weak list (see Shared parts: Weak lists), with recent misses and confidence.
 - **Not seen in a while**: the 10 practiced words seen longest ago.
-- **All learned words by confidence** (collapsible): lesson, attempts, streak, confidence bar.
+- A link to the word list.
 - **Grammar**: "Learned X of Y grammar points. Average confidence N%." Then the 5 weakest points, and all learned points by confidence (collapsible), each linking to its explanation.
 - **About confidence**: the formula and rules in plain words (see Shared parts).
 
@@ -656,18 +698,26 @@ Show progress for words and grammar, and explain how confidence works.
 ### Acceptance criteria
 
 - With a topic, word counts and lists cover only its words. Lists cover only learned words.
-- A word with no misses never appears under Weakest words.
+- A word with no miss in its last 5 answers never appears under Weakest words.
 - Grammar counts and lists cover all points.
+
+## Word list (`/progress/words`)
+
+- Every learned word, with lesson, spelling confidence, meaning confidence and **Unlearn** (which asks to confirm). A checkbox adds the words not learned yet.
+- A search box matches the Korean, the English or the romanization. A click on a column title sorts by it.
+- The page shows the first 200 matches.
+- API: `GET /api/words`.
 
 ## Settings (`/settings`)
 
 ### What the page shows
 
+0. **Dark mode**. Until the learner changes it, it follows the computer's theme. `static/theme.js` applies it before the page draws. Colors are variables in `static/style.css`.
 1. **Show romanization** (off by default). It shows Revised Romanization under Korean text.
 2. **Allow Debug** (on by default). When off, no page shows the Debug checkbox, the Debug panels or the AI call counter, even when Debug was on before. When allowed again, Debug starts unchecked.
 3. **How you like things explained**: the learner notes (see Learn Grammar: Learner profile). The learner adds and removes them here. Each note says whether the learner or the app wrote it.
 
-The two switches are saved per browser. The notes are saved in the database.
+The switches are saved per browser. The notes are saved in the database.
 
 ### Romanization
 
