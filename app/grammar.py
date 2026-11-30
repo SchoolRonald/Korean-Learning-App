@@ -208,7 +208,6 @@ def source_view(point):
 
 
 def outline(conn, max_lesson):
-    """The points in scope grouped by lesson, and the next one to learn (or None)."""
     learned = learned_points(conn)
     lessons = {}
     for p in points():

@@ -1,4 +1,3 @@
-// How a grammar lesson is drawn. A lesson is a list of parts, which Learn Grammar shows one per step.
 function lessonParts(x) {
   const parts = [];
   if (x.intro) parts.push({ title: "Intro", nodes: paragraphs(x.intro) });
@@ -188,7 +187,6 @@ function renderSources(s, box) {
   box.replaceChildren(details);
 }
 
-// One question with its AI answer and example sentences.
 function renderAnswer(q) {
   const box = el("div", "", "qa");
   box.append(el("p", `Q: ${q.question}`, "question"), ...paragraphs(q.answer));

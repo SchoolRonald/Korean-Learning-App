@@ -1,4 +1,3 @@
-"""Ask AI: the learner's own questions about Korean, kept as chats so follow-up questions work."""
 import json
 
 from app import grammar, profile
@@ -42,7 +41,6 @@ def messages(conn, chat_id):
 
 
 def chats(conn):
-    """Every chat, most recently used first, named by its first question."""
     rows = conn.execute(
         """SELECT chat_id, COUNT(*) AS questions,
                   (SELECT question FROM ask_messages f WHERE f.chat_id = m.chat_id ORDER BY f.id LIMIT 1) AS title

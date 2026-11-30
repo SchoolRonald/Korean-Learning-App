@@ -203,7 +203,6 @@ function showVerdict(r, item, answer) {
   box.replaceChildren(...nodes);
 }
 
-// The grammar Debug panel, on both grammar pages.
 function initGrammarDebug() {
   const panel = el("div");
   panel.id = "debug";
