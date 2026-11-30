@@ -41,6 +41,12 @@ function romanLine(korean, tag = "div") {
   return setting("romanization") && /[가-힣]/.test(korean) ? el(tag, romanize(korean), "romanization") : "";
 }
 
+function koreanChoice(korean) {
+  const text = el("span", "", "choice-text");
+  text.append(el("span", korean, "korean"), romanLine(korean, "span"));
+  return text;
+}
+
 function koreanCell(korean) {
   const cell = el("td", korean, "korean-cell");
   cell.append(romanLine(korean));

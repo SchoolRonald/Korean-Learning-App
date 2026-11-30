@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 import app.main as main
 from app.db import connect, init_db
 from app import grammar
-from app.learn import batch, cloze, cloze_check, course_map, course_position, english_ok, mark_learned
+from app.learn import batch, cloze, cloze_check, course_map, course_position, english_ok, mark_learned, wrong_choices
 
 
 @pytest.fixture
@@ -174,3 +174,35 @@ def test_api_learn_bad_input(client, conn):
     assert client.post("/api/learn/check", json={"word_id": wid, "step": "spell", "answer": "x"}).status_code == 422
     assert client.post("/api/learn/check", json={"word_id": 999, "step": "english", "answer": "x"}).status_code == 404
     assert client.post("/api/learn/done", json={"word_id": 999}).status_code == 404
+
+
+def listed(form, english, lesson=1):
+    return {"form": form, "english": english, "lesson": lesson}
+
+
+def test_wrong_choices_come_from_the_batch_first():
+    word = listed("물", "water")
+    mates = [listed("불", "fire"), listed("풀", "grass"), listed("말", "horse")]
+    chosen = wrong_choices(word, mates, [listed("달", "moon")], random.Random(0))
+    assert sorted(c["form"] for c in chosen) == ["말", "불", "풀"]
+
+
+def test_a_small_batch_is_topped_up_from_the_same_lesson_first():
+    spares = [listed("산", "mountain", 9), listed("달", "moon"), listed("별", "star")]
+    chosen = wrong_choices(listed("물", "water"), [listed("불", "fire")], spares, random.Random(3))
+    assert chosen[0]["form"] == "불" and {c["form"] for c in chosen[1:]} == {"달", "별"}
+
+
+def test_wrong_choices_never_share_a_meaning_or_spelling():
+    word = listed("지금", "now")
+    mates = [listed("이제", "now"), listed("지금", "this moment"), listed("차", "car"), listed("자동차", "car")]
+    for seed in range(30):
+        chosen = wrong_choices(word, mates, [], random.Random(seed))
+        assert len(chosen) == 1 and chosen[0]["english"] == "car"
+
+
+def test_every_batch_word_has_three_wrong_choices(conn):
+    conn.executemany("INSERT INTO words (hangul, english, lesson) VALUES (?, ?, 7)",
+                     [("불", "fire"), ("풀", "grass"), ("말", "horse"), ("달", "moon")])
+    for word in batch(conn, lesson=7, size=2):
+        assert len(word["wrong"]) == 3 and word["english"] not in {c["english"] for c in word["wrong"]}

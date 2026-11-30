@@ -122,8 +122,9 @@ def test_weak_words_get_choices_only_when_asked_for(client):
 
 
 def test_a_confident_word_gets_no_choices(client, conn):
-    for hangul, _ in WORDS:
-        record_word_attempt(conn, wid(conn, hangul), hangul, True)
+    conn.execute("DELETE FROM learned WHERE word_id != ?", (wid(conn, "물"),))
+    conn.commit()
+    record_word_attempt(conn, wid(conn, "물"), "물", True)
     assert client.get("/api/next?choices=true").json()["choices"] is None
 
 

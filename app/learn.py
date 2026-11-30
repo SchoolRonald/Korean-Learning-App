@@ -6,6 +6,7 @@ from app.checker import answer_variants, check, normalize
 from app.drill import now_iso
 
 BATCH_SIZE = 5
+WRONG_CHOICES = 3
 TYPO_RATIO = 0.85
 HANGUL = re.compile(r"[가-힣]")
 
@@ -69,7 +70,31 @@ def batch(conn, lesson=None, ids=None, size=BATCH_SIZE, rng=random):
             "id": word_id, "hangul": hangul, "english": english, "lesson": word_lesson,
             "form": form, "cloze": cloze(form, rng),
         })
+    if words:
+        spares = [{"form": answer_variants(r[0])[0], "english": r[1], "lesson": r[2]}
+                  for r in conn.execute("SELECT hangul, english, lesson FROM words ORDER BY id")]
+        for word in words:
+            word["wrong"] = wrong_choices(word, [w for w in words if w is not word], spares, rng)
     return words
+
+
+def wrong_choices(word, mates, spares, rng=random):
+    """Up to 3 wrong choices for a word in the multiple-choice steps: the other words of its batch,
+    topped up from spares. None of them shares a meaning or a spelling with it or with each other."""
+    chosen, forms, taken = [], {word["form"]}, meanings(word["english"])
+    mates, spares = list(mates), list(spares)
+    rng.shuffle(mates)
+    rng.shuffle(spares)
+    for other in mates + sorted(spares, key=lambda s: s["lesson"] != word["lesson"]):
+        if len(chosen) == WRONG_CHOICES:
+            break
+        senses = meanings(other["english"])
+        if other["form"] in forms or senses & taken:
+            continue
+        forms.add(other["form"])
+        taken |= senses
+        chosen.append({"form": other["form"], "english": other["english"]})
+    return chosen
 
 
 def normalize_english(text):

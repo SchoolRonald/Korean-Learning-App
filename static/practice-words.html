@@ -61,7 +61,7 @@ function showAnswerMode() {
   $("choices").replaceChildren(...(picking ? word.choices.map((choice, i) => {
     const b = el("button", "", "word-choice");
     b.dataset.choice = choice;
-    b.append(el("span", `${i + 1}`, "choice-key"), el("span", choice, "korean"));
+    b.append(el("span", `${i + 1}`, "choice-key"), koreanChoice(choice));
     b.addEventListener("click", () => pickChoice(choice));
     return b;
   }) : []));

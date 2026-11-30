@@ -136,6 +136,7 @@ td.num, th.num { text-align: right; }
                border: 1px solid #aaa; border-radius: 8px; cursor: pointer; text-align: left; color: inherit; }
 .word-choice:hover:enabled { border-color: #0b6e99; background: #f5f9fd; }
 .word-choice .korean { font-size: 1.6rem; }
+.choice-text { display: flex; flex-direction: column; }
 .word-choice.right { background: #eaf6ec; border: 2px solid #1a7f37; }
 .word-choice.picked-wrong { background: #fdecea; border: 2px solid #c62828; }
 .choice-key { font-size: 0.8rem; color: #666; border: 1px solid #ccc; border-radius: 4px; padding: 0 0.45rem; }

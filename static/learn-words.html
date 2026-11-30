@@ -49,14 +49,15 @@
     </div>
   </div>
   <ol id="reps-todo" class="reps"></ol>
+  <div id="choices" class="word-choices" hidden></div>
   <div>
     <button id="next" hidden>Next</button>
     <button id="known" hidden>I already know this word</button>
   </div>
   <div id="result"></div>
   <p class="muted" id="known-note"></p>
-  <p class="muted">Each word: type it over 3 times, say what it means in English, then fill in a missing syllable.
-  Words you finish here become available in Practice.</p>
+  <p class="muted">Each set: type every word 3 times, pick answers from choices, type each meaning in English, then fill
+  in a missing syllable. Words you finish here become available in Practice.</p>
 </div>
 
 <div id="feedback"></div>
@@ -65,7 +66,8 @@
 <script src="/static/common.js"></script>
 <script>
 const REPS = 3;
-const PHASES = ["type", "english", "cloze"];
+const PHASES = ["type", "pick-meaning", "pick-korean", "english", "cloze"];
+const picking = () => Boolean(phase) && phase.startsWith("pick-");
 let words = [];
 let phase = null;
 let queue = [];
@@ -93,10 +95,21 @@ async function startBatch() {
   startPhase("type");
 }
 
+function shuffled(items) {
+  const a = [...items];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
 function startPhase(name) {
   phase = name;
   if (name === "type") {
     queue = words.map((w) => ({ word: w, done: 0 }));
+  } else if (name.startsWith("pick-")) {
+    queue = shuffled(words).map((w) => ({ word: w }));
   } else if (name === "english") {
     queue = words.map((w) => ({ word: w }));
   } else {
@@ -124,32 +137,82 @@ function showItem() {
   const w = current.word;
   $("answer").value = "";
   $("answer").disabled = false;
-  $("typebox").hidden = false;
+  $("typebox").hidden = picking();
+  $("choices").hidden = !picking();
   $("next").hidden = true;
   $("known").hidden = false;
   $("result").replaceChildren();
   const left = `${queue.length} left in this step`;
   if (phase === "type") {
-    $("step").textContent = `Step 1 of 3: type the word ${REPS} times, with space or Enter after each. ${left}.`;
+    $("step").textContent = `Step 1 of 5: type the word ${REPS} times, with space or Enter after each. ${left}.`;
     $("target").textContent = w.form;
     $("meaning").textContent = w.english;
     $("answer").placeholder = "";
+  } else if (phase === "pick-meaning") {
+    $("step").textContent = `Step 2 of 5: pick what it means (click, or press its number). ${left}.`;
+    $("target").textContent = w.form;
+    $("meaning").textContent = "";
+  } else if (phase === "pick-korean") {
+    $("step").textContent = `Step 3 of 5: pick the Korean word (click, or press its number). ${left}.`;
+    $("target").textContent = w.english;
+    $("meaning").textContent = "";
   } else if (phase === "english") {
-    $("step").textContent = `Step 2 of 3: what does it mean? ${left}.`;
+    $("step").textContent = `Step 4 of 5: what does it mean? ${left}.`;
     $("target").textContent = w.hangul;
     $("meaning").textContent = "";
     $("answer").placeholder = "Type the English meaning";
   } else {
-    $("step").textContent = `Step 3 of 3: type over the word, filling in the blank, then Enter. ${left}.`;
+    $("step").textContent = `Step 5 of 5: type over the word, filling in the blank, then Enter. ${left}.`;
     $("target").textContent = w.cloze.masked;
     $("meaning").textContent = w.english;
     $("answer").placeholder = "";
   }
-  // Not in the fill-the-blank step: it would spell out the missing syllable.
-  $("target-roman").replaceChildren(phase === "cloze" ? "" : romanLine(phase === "type" ? w.form : w.hangul));
+  // Not in the fill-the-blank step: it would spell out the missing syllable. In the pick-the-Korean
+  // step the large word is English, and the choices carry their own.
+  const hidden = phase === "cloze" || phase === "pick-korean";
+  $("target-roman").replaceChildren(hidden ? "" : romanLine(phase === "english" ? w.hangul : w.form));
   renderReps();
   renderGhost();
-  $("answer").focus();
+  renderChoices();
+  if (picking()) document.activeElement?.blur();
+  else $("answer").focus();
+}
+
+function renderChoices() {
+  if (!picking()) {
+    $("choices").replaceChildren();
+    return;
+  }
+  const field = phase === "pick-meaning" ? "english" : "form";
+  const options = shuffled([current.word, ...current.word.wrong]);
+  $("choices").replaceChildren(...options.map((option, i) => {
+    const b = el("button", "", "word-choice");
+    const right = option === current.word;
+    if (right) b.dataset.right = "1";
+    b.append(el("span", `${i + 1}`, "choice-key"), field === "form" ? koreanChoice(option.form) : el("span", option.english));
+    b.addEventListener("click", () => pick(b, right));
+    return b;
+  }));
+}
+
+function pick(button, right) {
+  if (!picking() || waiting || busy) return;
+  const w = current.word;
+  waiting = true;
+  for (const b of $("choices").children) {
+    b.disabled = true;
+    if (b.dataset.right) b.classList.add("right");
+  }
+  if (!right) {
+    button.classList.add("picked-wrong");
+    queue.push(current);
+  }
+  $("result").replaceChildren(
+    el("p", right ? "✓ Correct!" : "✗ Not quite. You'll see this one again.", right ? "correct" : "wrong"),
+    el("p", `${w.form} means: ${w.english}`), romanLine(w.form),
+  );
+  $("next").hidden = false;
+  $("next").focus();
 }
 
 function renderReps() {
@@ -311,6 +374,7 @@ async function finishBatch() {
 function showFinished(learned) {
   phase = null;
   renderReps();
+  $("choices").hidden = true;
   $("target").replaceChildren();
   $("target-roman").replaceChildren();
   $("meaning").textContent = "";
@@ -368,6 +432,15 @@ async function markKnown() {
   else if (queue.length) showItem();
   else nextPhase();
 }
+
+document.addEventListener("keydown", (e) => {
+  if (!picking() || waiting || e.target.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
+  const choice = $("choices").children[Number(e.key) - 1];
+  if (choice) {
+    e.preventDefault();
+    choice.click();
+  }
+});
 
 function onSubmit() {
   if (phase === "type") {

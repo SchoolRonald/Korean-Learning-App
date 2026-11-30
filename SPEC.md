@@ -199,9 +199,12 @@ A lesson and a topic have their own address, so a reload keeps the place. A batc
 - A batch: the next 5 unlearned words of the chosen lesson (list order) or topic (best match first).
 - Each batch runs step by step across all 5 words, which spaces out the repetition:
   1. **Type it over** (3 times per word): the word is shown large with its meaning, and the answer box shows it in gray; the learner types over the gray text, monkeytype-style. Typed syllables turn green or red; the syllable still being composed by the input method stays uncolored. A repetition finishes on a match (spacing ignored). All three tries are on screen: a finished one stays as a green row with ✓ above the box, and the ones still to come are empty rows below. A line says how many are done. After the third, the three green rows stay for a moment before the next word. Enter on a wrong try (or a space after a full-length one) shakes the box and names the first wrong, missing or extra syllable. The text stays, to be fixed.
-  2. **Korean to English**: the word is shown; the learner types its meaning.
-  3. **Fill the blank** (words of 2 or more syllables): the word is shown with one random syllable missing (`한_`), in gray in the answer box; the learner types the whole word over it (or just the missing syllable). Not colored while typing, so the blank is not given away.
-- A miss in steps 2 or 3 shows the answer and puts the word back at the end of that step. No penalty.
+  2. **Pick the meaning**: the word is shown with up to four meanings.
+  3. **Pick the Korean**: a meaning is shown with up to four words.
+  4. **Korean to English**: the word is shown; the learner types its meaning.
+  5. **Fill the blank** (words of 2 or more syllables): the word is shown with one random syllable missing (`한_`), in gray in the answer box; the learner types the whole word over it (or just the missing syllable). Not colored while typing, so the blank is not given away.
+- In the two picking steps, the learner clicks a choice or presses its number. The words come in a new random order. The wrong choices are the other words of the batch, topped up from the same lesson and then other lessons when the batch is too small. No choice shares a meaning or a spelling with another. The page marks the right choice and shows the word with its meaning. With romanization on, the word in the first step and each Korean choice in the second show it.
+- A miss in steps 2 to 5 shows the answer and puts the word back at the end of that step. No penalty.
 - **I already know this word** (any step): marks the word learned at once and drops it from the rest of the batch. If the whole batch is skipped, the next batch loads.
 - At the end: "Learned: ...", "Already knew: ...", "Learn 5 more", a link back and a link to practice. When the lesson or topic is done, the page says so.
 
@@ -497,7 +500,7 @@ Drill the spelling of learned words, weakest first, with feedback precise enough
 ### What the page shows
 
 - An English prompt; the learner types the Korean and presses Enter (Enter again or Next for the next word).
-- **Multiple choice.** A word below 50% confidence shows four Korean words instead of the text box. The learner clicks one or presses 1 to 4. The wrong ones are the course words spelled most like the answer (verbs and adjectives with verbs and adjectives). None shares a meaning with it or would be accepted as a typed answer. The page then marks the right and wrong choices and shows the confidence change. So a new word is typed after two right picks.
+- **Multiple choice.** A word below 50% confidence shows four Korean words instead of the text box. The learner clicks one or presses 1 to 4. The wrong ones are the course words spelled most like the answer (verbs and adjectives with verbs and adjectives). None shares a meaning with it or would be accepted as a typed answer. With romanization on, each choice shows it. The page then marks the right and wrong choices and shows the confidence change. So a new word is typed after two right picks.
 - A **Multiple choice for weak words** checkbox turns this off (saved per browser, on by default). Turning it off lets the current word be typed at once. Turning it on starts with the next word.
 - Feedback: correct or not, the answer with wrong syllables underlined, and per-syllable messages naming the wrong part ("Syllable 2: expected 생, you typed 샹 (vowel wrong)"), missing or extra syllables, and a hint if the answer has English letters.
 - The Debug panel (see Shared parts).
@@ -671,9 +674,9 @@ The two switches are saved per browser. The notes are saved in the database.
 - `static/romanize.js` makes it from rules, with no AI call. It applies the sound changes between syllables that spelling alone decides: a final consonant moves to a following vowel, nasal sounds (입니다 imnida), ㄹ changes (신라 silla), ㅎ changes (좋아요 joayo, 좋고 joko) and 같이 gachi. It does not show tensed consonants, as the system does not. It cannot know changes that depend on the word, so a few words sound different from the line shown.
 - It never gives away an answer:
   - Learn Words shows it in the type-over and meaning steps, not in the fill-the-blank step until the answer shows.
-  - The spelling drill and Sentences show it only with the answer.
+  - A typed spelling drill word and Sentences show it only with the answer. Multiple-choice words show it under each Korean choice, which does not say which one is right.
   - Grammar practice shows it under the question's Korean (the blank stays a blank) and under the accepted answers.
-- It also shows in grammar lessons (examples, tables, the worked example, the right sentences in mix-ups), question answers, topic word lists, Progress and Home. Compare choices and quizzes do not show it.
+- It also shows in grammar lessons (examples, tables, the worked example, the right sentences in mix-ups), question answers, topic word lists, Progress and Home. Grammar Compare choices and quizzes do not show it.
 
 ### Acceptance criteria
 
