@@ -15,7 +15,7 @@ const MENU = [
     { label: "Grammar review", href: "/practice/grammar", help: "Answer questions on the grammar you learned, weakest first." },
   ] },
   { label: "Progress", href: "/progress" },
-  { label: "Settings", href: "/settings" },
+  { label: "Settings", href: "/settings", right: true },
 ];
 
 const SETTINGS = { romanization: false, debugToggle: true };
@@ -53,7 +53,8 @@ function menuRow(items, current, section) {
     const link = el("a", item.label);
     link.href = item.href;
     if (item.href === current) link.setAttribute("aria-current", "page");
-    if (item.href === current || item.href === section) link.className = "on";
+    if (item.href === current || item.href === section) link.classList.add("on");
+    if (item.right) link.classList.add("menu-right");
     row.append(link);
   }
   return row;
@@ -285,7 +286,8 @@ function addDebugToggle(onChange) {
   box.checked = debugOn;
   const label = el("label");
   label.append(box, " Debug");
-  $("nav").firstElementChild.append(label);
+  const row = $("nav").firstElementChild;
+  row.insertBefore(label, row.querySelector(".menu-right"));
   box.addEventListener("change", () => {
     debugOn = box.checked;
     try { localStorage.setItem("debug", debugOn ? "1" : "0"); } catch {}

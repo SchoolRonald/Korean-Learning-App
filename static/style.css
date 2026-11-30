@@ -5,6 +5,8 @@ body { font-family: system-ui, sans-serif; max-width: 55rem; margin: 2rem auto; 
 .menu-row a:hover { background: #f0f0f0; }
 .menu-row a.on { background: #dbe7f5; color: #191919; font-weight: bold; }
 .menu-row label { margin-left: auto; font-size: 0.85rem; color: #666; }
+.menu-row .menu-right { margin-left: auto; }
+.menu-row label + .menu-right { margin-left: 0.75rem; }
 .menu-row + .menu-row { border-top: 1px solid #eee; padding-top: 0.5rem; font-size: 0.9rem; }
 .hub { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.75rem; }
 .hub-card { display: flex; flex-direction: column; gap: 0.25rem; padding: 1rem 1.25rem; border: 1px solid #bbb;
