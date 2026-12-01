@@ -581,9 +581,14 @@ def review_pool(stats, exclude=None):
     return [p["id"] for p in ranked if p["confidence"] <= cutoff]
 
 
-def review_item(conn, exclude=None, rng=random):
+def chosen_stats(stats, only=None):
+    """The points the learner chose to review. No choice means all of them."""
+    return [p for p in stats if p["id"] in only] if only else stats
+
+
+def review_item(conn, exclude=None, only=None, rng=random):
     """A practice item for a weak learned point, or None when there is none to review."""
-    stats = point_stats(conn)
+    stats = chosen_stats(point_stats(conn), only)
     pool = review_pool(stats, exclude)
     if not pool:
         return None
@@ -591,9 +596,9 @@ def review_item(conn, exclude=None, rng=random):
     return get_item(conn, point["id"], rng.choice(types_for(point)), rng)
 
 
-def debug(conn, exclude=None):
+def debug(conn, exclude=None, only=None):
     stats = sorted(point_stats(conn), key=lambda p: (p["confidence"], p["lesson"]))
-    return {"points": stats, "review_pool": review_pool(stats, exclude), "pool_size": REVIEW_POOL,
+    return {"points": stats, "review_pool": review_pool(chosen_stats(stats, only), exclude), "pool_size": REVIEW_POOL,
             "answers_per_day": ANSWERS_PER_DAY}
 
 

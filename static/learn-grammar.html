@@ -375,8 +375,8 @@ async function finishPoint() {
   const actions = [];
   if (data.next) actions.push(pointLink(data.next, `Next lesson: ${data.next.title}`, "button-link"));
   else actions.push(el("p", "You have learned every grammar point."));
-  const more = el("button", "Practice this point more");
-  more.addEventListener("click", () => startPractice().catch((e) => showError(e.message)));
+  const more = el("a", "Practice this point more", "button-link quiet");
+  more.href = `/practice/grammar?points=${encodeURIComponent(point.id)}`;
   const all = el("a", "← Back to the grammar list", "button-link quiet");
   all.href = "/learn/grammar";
   actions.push(more, all);

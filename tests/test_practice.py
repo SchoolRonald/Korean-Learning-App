@@ -304,3 +304,16 @@ def test_old_unchecked_items_are_checked_before_serving(client, ai):
     assert served["sentence"] == "저___ 의사0예요."
     assert [c[0] for c in ai.calls] == ["grammar-check"]
     assert all(i["checked"] for i in saved())
+
+
+def test_review_keeps_to_the_chosen_points():
+    stats = [{"id": "a", "confidence": 0.1}, {"id": "b", "confidence": 0.9}, {"id": "c", "confidence": 0.5}]
+    assert practice.review_pool(practice.chosen_stats(stats, {"b"}), exclude="b") == ["b"]
+    assert practice.review_pool(practice.chosen_stats(stats, {"b", "c"}), exclude="c") == ["b"]
+    assert practice.chosen_stats(stats, None) == stats
+
+
+def test_review_takes_chosen_points_from_the_address(client, ai):
+    client.post("/api/grammar/done", json={"point": POINT["id"]})
+    assert [p["id"] for p in client.get("/api/grammar/learned").json()] == [POINT["id"]]
+    assert client.get("/api/grammar/review?points=not-learned").status_code == 404

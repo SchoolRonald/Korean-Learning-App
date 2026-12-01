@@ -14,6 +14,20 @@
     <h1>Grammar review</h1>
     <span class="muted">Questions on the grammar you learned, weakest points first.</span>
   </div>
+  <div class="stage-tools">
+    <details id="point-picker" class="topic point-picker" hidden>
+      <summary id="point-label">Practicing: all learned points</summary>
+      <div class="picker-panel">
+        <p class="muted">Check the points you want. Review asks about the weakest of them first. The bars show confidence.</p>
+        <div id="point-choices" class="picker-list"></div>
+        <div class="picker-actions">
+          <button id="practice-chosen" class="primary">Practice selected</button>
+          <button id="practice-all" class="tab">Practice all</button>
+          <button id="clear-chosen" class="tab">Clear checks</button>
+        </div>
+      </div>
+    </details>
+  </div>
   <div class="stage-body">
     <div id="feedback"></div>
     <p class="muted" id="hint"></p>
@@ -32,7 +46,7 @@ function review() {
   return startDrill({
     source: "review",
     next: dailyStep === null ? null : dailyNext,
-    itemUrl: () => `/api/grammar/review${lastPoint ? `?exclude=${encodeURIComponent(lastPoint)}` : ""}`,
+    itemUrl: () => `/api/grammar/review?${reviewQuery()}`,
     meta: (item) => `Review · ${item.point.pattern}`,
     failed: showReviewError,
   });
@@ -53,10 +67,117 @@ function showReviewError(error) {
   $("feedback").replaceChildren(...parts);
 }
 
+let learnedPoints = [];
+
+function showPointLabel() {
+  const only = reviewPoints.length === 1 && learnedPoints.find((p) => p.id === reviewPoints[0]);
+  $("point-label").textContent = `Practicing: ${only ? only.title
+    : reviewPoints.length ? `${reviewPoints.length} chosen points` : "all learned points"}`;
+}
+
+function confidenceBar(value) {
+  const bar = el("span", "", "progress-bar");
+  const fill = el("span");
+  fill.style.width = pct(value);
+  bar.append(fill);
+  return bar;
+}
+
+function choiceRow(box, name, confidence, className) {
+  const row = el("label", "", `picker-row ${className}`);
+  row.append(box, el("span", name, "picker-name"), confidenceBar(confidence), el("span", pct(confidence), "picker-score"));
+  return row;
+}
+
+function checkbox(checked) {
+  const box = el("input");
+  box.type = "checkbox";
+  box.checked = checked;
+  return box;
+}
+
+const checkedPoints = () => [...document.querySelectorAll(".picker-point input:checked")].map((box) => box.value);
+
+function lessonGroup(lesson, points) {
+  const all = checkbox(false);
+  const boxes = points.map((p) => {
+    const box = checkbox(reviewPoints.includes(p.id));
+    box.value = p.id;
+    return box;
+  });
+  const sync = () => {
+    const count = boxes.filter((box) => box.checked).length;
+    all.checked = count === boxes.length;
+    all.indeterminate = count > 0 && count < boxes.length;
+    $("practice-chosen").disabled = !checkedPoints().length;
+  };
+  all.addEventListener("change", () => {
+    for (const box of boxes) box.checked = all.checked;
+    sync();
+  });
+  for (const box of boxes) box.addEventListener("change", sync);
+  const group = el("div", "", "picker-lesson");
+  const average = points.reduce((sum, p) => sum + p.confidence, 0) / points.length;
+  group.append(choiceRow(all, `Lesson ${lesson}`, average, "picker-head"),
+    ...points.map((p, i) => choiceRow(boxes[i], p.title, p.confidence, "picker-point")));
+  return { group, sync };
+}
+
+function drawChoices() {
+  const lessons = [...new Set(learnedPoints.map((p) => p.lesson))].sort((a, b) => a - b);
+  const groups = lessons.map((n) => lessonGroup(n, learnedPoints.filter((p) => p.lesson === n)));
+  $("point-choices").replaceChildren(...groups.map((g) => g.group));
+  for (const g of groups) g.sync();
+  $("practice-chosen").disabled = !checkedPoints().length;
+}
+
+async function loadPoints() {
+  learnedPoints = await api("/api/grammar/learned");
+  reviewPoints = reviewPoints.filter((id) => learnedPoints.some((p) => p.id === id));
+  $("point-picker").hidden = !learnedPoints.length;
+  showPointLabel();
+  drawChoices();
+}
+
+// The choice stays in the address, so a reload keeps it.
+function practicePoints(ids) {
+  reviewPoints = ids;
+  lastPoint = null;
+  const query = ids.length ? `?points=${ids.map(encodeURIComponent).join(",")}` : "";
+  history.replaceState(null, "", `${location.pathname}${query}`);
+  $("point-picker").open = false;
+  showPointLabel();
+  refreshGrammarDebug();
+  review().catch((e) => showError(e.message));
+}
+
+$("point-picker").addEventListener("toggle", () => {
+  if ($("point-picker").open) loadPoints().catch((e) => showError(e.message));
+});
+$("practice-chosen").addEventListener("click", () => practicePoints(checkedPoints()));
+$("practice-all").addEventListener("click", () => practicePoints([]));
+$("clear-chosen").addEventListener("click", () => {
+  for (const box of $("point-choices").querySelectorAll("input")) {
+    box.checked = false;
+    box.indeterminate = false;
+  }
+  $("practice-chosen").disabled = true;
+});
+
 initGrammarDebug();
 initDrill();
-refreshGrammarDebug();
-review().catch((e) => showError(e.message));
+
+// The daily review covers everything learned, so it takes no choice of points.
+async function start() {
+  if (dailyStep === null) {
+    reviewPoints = (pageQuery.get("points") || "").split(",").filter(Boolean);
+    await loadPoints();
+  }
+  refreshGrammarDebug();
+  await review();
+}
+
+start().catch((e) => showError(e.message));
 </script>
 </body>
 </html>

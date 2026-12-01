@@ -75,7 +75,7 @@ The menu has four sections. **Learn** pages teach new material, and **Practice**
 - **Practice > Words**: spelling drill on everything you learned. Words you know poorly show as multiple choice (a checkbox turns this off). Otherwise, type the Korean for the English prompt, and press Enter (Enter again or Next for the next word). Spacing does not count against you, and entries with notes accept each listed form: `아기 / 애기` accepts either, `1월 (일월)` accepts `1월` or `일월`, and `평생 (동안)` accepts `평생` or `평생 동안`.
 - **Practice > Meanings**: read a Korean word you learned and type what it means. It has its own confidence.
 - **Practice > Sentences**: see Sentence mode below.
-- **Practice > Grammar review**: questions on the grammar points you learned, weakest first.
+- **Practice > Grammar review**: questions on the grammar points you learned, weakest first. You can choose which points or lessons to review; the choice shows each one's confidence.
 - **Progress**: the words you missed recently, and your grammar confidence. **Word list** searches and sorts your words, and unlearns them.
 - **Settings**: dark mode (also a button at the top of every page), show romanization, show or hide the Debug checkbox, and tell the AI how you like things explained.
 

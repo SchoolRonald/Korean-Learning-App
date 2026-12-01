@@ -13,6 +13,14 @@
 let drill = null;
 let drillBusy = false;
 let lastPoint = null;  // the point of the last answered item, which review skips next
+let reviewPoints = [];  // the points chosen for review; none means all learned points
+
+function reviewQuery() {
+  const query = new URLSearchParams();
+  if (lastPoint) query.set("exclude", lastPoint);
+  if (reviewPoints.length) query.set("points", reviewPoints.join(","));
+  return query.toString();
+}
 
 const PRACTICE_HTML = `
   <p class="muted" id="drill-meta"></p>
@@ -256,7 +264,7 @@ async function refreshGrammarDebug() {
   if (!debugOn) return;
   let d;
   try {
-    d = await api(`/api/grammar/debug${lastPoint ? `?exclude=${encodeURIComponent(lastPoint)}` : ""}`);
+    d = await api(`/api/grammar/debug?${reviewQuery()}`);
   } catch (e) {
     $("debug").replaceChildren(el("h2", "Debug"), el("p", e.message, "wrong"));
     return;

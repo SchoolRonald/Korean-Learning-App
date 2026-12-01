@@ -62,7 +62,6 @@ button:is(.primary, #check, #next, #drill-check, #drill-next, #ask-send, #topic-
 .button-link { display: inline-block; padding: 0.65rem 1.5rem; border-radius: 999px; font-weight: 600; text-decoration: none; }
 a.button-link.quiet { background: transparent; border-color: var(--line); color: var(--text); }
 a.button-link.quiet:hover { background: var(--tint); border-color: var(--accent); }
-#done-actions button { margin: 0; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; }
 input:not([type="checkbox"], [type="radio"]), select, textarea { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 0.5rem 0.8rem; box-sizing: border-box; }
 input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
@@ -317,6 +316,21 @@ button.choice.picked-wrong { background: var(--bad-bg); border: 2px solid var(--
 .stage #drill-lesson-body :is(ul, ol) { width: auto; margin-inline: 0; }
 .why { margin: 0.5rem 0; }
 
+.point-picker { max-width: 100%; }
+.point-picker[open] { width: 100%; }
+.picker-panel { margin-top: 0.6rem; padding: 0.5rem 1rem 1rem; border: 1px solid var(--soft-line); border-radius: 18px; background: var(--bg); }
+.picker-panel > p { margin: 0.35rem 0 0.5rem; }
+.picker-list { max-height: min(18rem, 40vh); overflow-y: auto; }
+.picker-row { display: grid; grid-template-columns: 1.1rem minmax(0, 1fr) minmax(4rem, 9rem) 3rem; align-items: center; gap: 0.75rem; padding: 0.35rem 0.5rem; border-radius: 10px; cursor: pointer; }
+.picker-row:hover { background: var(--tint); }
+.picker-row input { margin: 0; }
+.picker-head { font-weight: 700; margin-top: 0.35rem; }
+.picker-point .picker-name { padding-left: 1.25rem; }
+.picker-row .progress-bar span { display: block; }
+.picker-score { text-align: right; font-size: 0.85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.picker-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.75rem; }
+.picker-actions button { margin: 0; }
+
 /* Lesson sections, quizzes and nuances. */
 .lesson-section { margin: 2rem 0; }
 .lesson-section h3 { margin-bottom: 0.4rem; }
@@ -480,6 +494,7 @@ svg .axis { font-size: 9px; fill: var(--muted); }
 
 @media (max-width: 40rem) {
   .word-choices { grid-template-columns: minmax(0, 1fr); }
+  .picker-row { grid-template-columns: 1.1rem minmax(0, 1fr) 3rem 2.6rem; gap: 0.5rem; }
   .menu-top > .menu-tools { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {

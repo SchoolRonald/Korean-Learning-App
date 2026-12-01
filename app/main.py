@@ -537,9 +537,18 @@ def api_grammar_item(point: str, type: str):
     return {**grammar_call(practice.get_item, db(), point, type), "llm": usage_summary()}
 
 
+def chosen_points(points):
+    return set(points.split(",")) if points else None
+
+
+@app.get("/api/grammar/learned")
+def api_grammar_learned():
+    return [{k: p[k] for k in ("id", "title", "lesson", "confidence")} for p in practice.point_stats(db())]
+
+
 @app.get("/api/grammar/review")
-def api_grammar_review(exclude: str | None = None):
-    item = grammar_call(practice.review_item, db(), exclude)
+def api_grammar_review(exclude: str | None = None, points: str | None = None):
+    item = grammar_call(practice.review_item, db(), exclude, chosen_points(points))
     if item is None:
         raise HTTPException(404, "No learned grammar points to review yet.")
     return {**item, "llm": usage_summary()}
@@ -583,8 +592,8 @@ def api_grammar_why(body: GrammarWhy):
 
 
 @app.get("/api/grammar/debug")
-def api_grammar_debug(exclude: str | None = None):
-    return {**practice.debug(db(), exclude), "profile": profile.summary(db())}
+def api_grammar_debug(exclude: str | None = None, points: str | None = None):
+    return {**practice.debug(db(), exclude, chosen_points(points)), "profile": profile.summary(db())}
 
 
 @app.post("/api/grammar/done")
