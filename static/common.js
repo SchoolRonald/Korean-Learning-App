@@ -60,8 +60,8 @@ function koreanCell(korean) {
   return cell;
 }
 
-function menuRow(items, current, section) {
-  const row = el("div", "", "menu-row");
+function menuRow(items, current, section, className) {
+  const row = el("div", "", className);
   for (const item of items) {
     const link = el("a", item.label);
     link.href = item.href;
@@ -73,13 +73,65 @@ function menuRow(items, current, section) {
   return row;
 }
 
+function brand() {
+  const link = el("a", "", "brand");
+  link.href = "/";
+  link.setAttribute("aria-label", "Gongbu home");
+  const korean = el("span", "", "brand-korean");
+  korean.append(el("span", "공"), el("span", "부"));
+  link.append(el("span", "Gongbu", "brand-name"), korean);
+  return link;
+}
+
+function themeToggle() {
+  const button = el("button", "", "theme-toggle");
+  const label = () => { button.textContent = prefersDark() ? "Light mode" : "Dark mode"; };
+  button.addEventListener("click", () => {
+    saveSetting("darkMode", !prefersDark());
+    applyTheme();
+    label();
+    const box = document.querySelector('[data-setting="darkMode"]');
+    if (box) box.checked = prefersDark();
+  });
+  document.addEventListener("change", label);
+  label();
+  return button;
+}
+
 function drawMenu() {
   const nav = $("nav");
   if (!nav) return;
   const page = nav.dataset.page;
   const section = MENU.find((m) => m.href === page || (m.pages || []).some((p) => p.href === page));
-  nav.append(menuRow(MENU, page, section && section.href));
-  if (section && section.pages) nav.append(menuRow(section.pages, page));
+  const current = section && section.href;
+  const stats = el("div", "", "menu-tools");
+  stats.id = "header-stats";
+  const tools = el("div", "", "menu-tools");
+  tools.append(stats, themeToggle(), ...menuRow(MENU.filter((m) => m.right), page, current).children);
+  const top = el("div", "", "menu-top");
+  top.append(brand(), menuRow(MENU.filter((m) => !m.right), page, current, "main-links"), tools);
+  nav.append(top);
+  if (section && section.pages) nav.append(menuRow(section.pages, page, undefined, "menu-sub"));
+  refreshHeader();
+}
+
+async function refreshHeader() {
+  if (!$("header-stats")) return;
+  try {
+    const res = await fetch(`/api/header?tz=${new Date().getTimezoneOffset()}`);
+    if (!res.ok) return;
+    const { goal, streak } = await res.json();
+    const days = el("a", `${streak.current} day streak`, "pill");
+    days.href = "/";
+    const today = el("a", "", "pill");
+    today.href = "/practice/daily";
+    const track = el("span", "", "pill-track");
+    const fill = el("span");
+    fill.style.width = `${Math.min(goal.today / goal.target, 1) * 100}%`;
+    track.append(fill);
+    today.append(track, `${goal.today} / ${goal.target} today`);
+    $("header-stats").replaceChildren(days, today);
+  } catch {}
 }
 
 function drawHub(sectionHref) {
@@ -96,7 +148,10 @@ async function api(path, options) {
   refreshUsage();
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(body.detail || `Request failed (${res.status})`), { status: res.status });
-  if (options?.method === "POST") refreshDailyBar();
+  if (options?.method === "POST") {
+    refreshDailyBar();
+    refreshHeader();
+  }
   return body;
 }
 
@@ -268,6 +323,43 @@ async function refreshDailyBar() {
   } catch {}
 }
 
+// A bar for each of the last answers in this session. Returns the new bar, so a changed grade can recolor it.
+const MARKS = 10;
+
+function markSession(correct) {
+  const marks = $("marks");
+  const mark = el("span", "", correct ? "hit" : "miss");
+  const empty = marks.querySelector("span:not([class])");
+  if (empty) empty.replaceWith(mark);
+  else {
+    marks.firstElementChild.remove();
+    marks.append(mark);
+  }
+  return mark;
+}
+
+function drawMarks() {
+  $("marks")?.replaceChildren(...Array.from({ length: MARKS }, () => el("span")));
+}
+
+function confidenceMeter(label, before, after) {
+  const box = el("div", "", after < before ? "confidence down" : "confidence");
+  const track = el("span", "", "confidence-track");
+  const fill = el("span");
+  fill.style.width = pct(after);
+  track.append(fill);
+  box.append(el("span", `${label} ${pct(before)}`), track, el("b", `now ${pct(after)}`));
+  return box;
+}
+
+// A click on empty space in the typing stage goes back to its answer box.
+document.addEventListener("click", (e) => {
+  const stage = e.target.closest?.(".stage");
+  if (!stage || e.target.closest("button, a, input, label, summary, details, table, .hint") || `${getSelection()}`) return;
+  const boxes = stage.querySelectorAll("#answer, #meaning-answer, #drill-answer");
+  [...boxes].find((box) => !box.disabled && box.offsetParent)?.focus();
+});
+
 function showError(message) {
   $("feedback").replaceChildren(el("p", message, "wrong"));
 }
@@ -340,9 +432,14 @@ async function drawTopicHistory(box, current, choose) {
   box.replaceChildren(...(buttons.length ? [el("span", "Earlier topics:", "muted"), ...buttons] : []));
 }
 
+function showTopicLabel() {
+  $("topic-label").textContent = `Topic: ${topic ? topic.name : "all words"}`;
+}
+
 function clearTopic() {
   topic = null;
   saveTopic(null);
+  showTopicLabel();
   $("topic").value = "";
   $("topic-status").textContent = "";
 }
@@ -354,9 +451,11 @@ async function applyTopic(name) {
   } catch (e) {
     clearTopic();
     $("topic-status").textContent = ` ${e.message}`;
+    $("topic-filter").querySelector("details").open = true;
     return;
   }
   saveTopic(topic.name);
+  showTopicLabel();
   $("topic").value = topic.name;
   const clear = el("button", "Clear topic");
   clear.addEventListener("click", () => { clearTopic(); showTopicHistory(); topicChanged(); });
@@ -386,7 +485,13 @@ async function initTopicFilter(onChange) {
   $("topic-filter").className = "topic";
   const past = el("div", "", "topic-history");
   past.id = "topic-history";
-  $("topic-filter").append(input, apply, status, past);
+  const label = el("summary", "Topic: all words");
+  label.id = "topic-label";
+  const box = el("div", "", "topic-box");
+  box.append(input, apply, status, past);
+  const details = el("details");
+  details.append(label, box);
+  $("topic-filter").append(details);
 
   const go = () => {
     const name = input.value.trim();
@@ -441,7 +546,7 @@ function initDebug(mode) {
 
 function drawDebugToggle() {
   debugOn = debugStored();
-  const row = $("nav")?.firstElementChild;
+  const row = $("nav")?.querySelector(".menu-top > .menu-tools:last-child");
   if (!row) return;
   row.querySelector(".debug-toggle")?.remove();
   if (usageBox) showUsageCounter(debugOn);
@@ -488,6 +593,7 @@ document.addEventListener("DOMContentLoaded", () => showUsageCounter(debugStored
 drawMenu();
 drawDebugToggle();
 drawDailyBar();
+drawMarks();
 
 const pct = (x) => `${Math.round(x * 100)}%`;
 

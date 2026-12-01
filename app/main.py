@@ -249,8 +249,9 @@ def api_answer(body: WordAnswer):
     result = grade_word(db(), body.word_id, body.answer)
     if result is None:
         raise HTTPException(404, "Unknown word")
+    before = word_confidence(body.word_id)
     record_word_attempt(db(), body.word_id, body.answer, result["correct"])
-    return result
+    return {**result, "confidence_before": before, "confidence": word_confidence(body.word_id)}
 
 
 @app.get("/api/learn/map")
@@ -375,6 +376,11 @@ def api_grammar_unlearn(body: GrammarPoint):
 @app.get("/api/daily")
 def api_daily(tz: int = Query(0, ge=-14 * 60, le=14 * 60)):
     return daily.daily(db(), tz)
+
+
+@app.get("/api/header")
+def api_header(tz: int = Query(0, ge=-14 * 60, le=14 * 60)):
+    return dashboard.header(db(), tz)
 
 
 @app.get("/api/sentence")

@@ -36,3 +36,8 @@ def test_old_urls_redirect(client, old, new):
 def test_redirect_keeps_the_query(client):
     r = client.get("/grammar?point=topic", follow_redirects=False)
     assert r.headers["location"] == "/learn/grammar?point=topic"
+
+
+def test_header_gives_the_goal_and_streak(client):
+    assert client.get("/api/header?tz=0").json() == {
+        "goal": {"target": 20, "today": 0}, "streak": {"current": 0, "best": 0}}

@@ -44,6 +44,15 @@ def goal_progress(conn, tz_minutes=0, now=None):
     return {"target": get_goal(conn), "today": answer_days(conn, tz_minutes).count(today)}
 
 
+def header(conn, tz_minutes=0, now=None):
+    now = now or datetime.now(timezone.utc)
+    learned = [local_date(r[0], tz_minutes) for r in conn.execute(
+        "SELECT learned_at FROM learned UNION ALL SELECT learned_at FROM grammar_learned")]
+    active = set(answer_days(conn, tz_minutes)) | set(learned)
+    return {"goal": goal_progress(conn, tz_minutes, now),
+            "streak": streaks(active, local_date(now, tz_minutes))}
+
+
 def bucket(item):
     if not item["attempts"] and not item.get("picks"):
         return "never"

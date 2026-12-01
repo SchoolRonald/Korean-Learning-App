@@ -9,21 +9,25 @@
 </head>
 <body>
 <nav id="nav" data-page="/practice/meanings"></nav>
-<h1>Word meanings</h1>
-
-<div id="topic-filter"></div>
-<span class="muted" id="tally"></span>
-
-<div id="prompt"></div>
-<div id="prompt-roman"></div>
-<input id="meaning-answer" autocomplete="off" spellcheck="false" placeholder="Type the English meaning">
-<div>
-  <button id="check">Check</button>
-  <button id="next">Next</button>
-</div>
-
-<div id="feedback"></div>
-<p class="muted">These answers have their own confidence. They do not change your spelling confidence.</p>
+<main class="stage">
+  <div class="stage-head">
+    <h1>Word meanings</h1>
+    <div class="session"><span class="marks" id="marks" aria-hidden="true"></span><span class="muted" id="tally"></span></div>
+  </div>
+  <div class="stage-tools"><div id="topic-filter"></div></div>
+  <div class="stage-body">
+    <p class="ask-for">What does this mean?</p>
+    <div id="prompt" class="korean-cell"></div>
+    <div id="prompt-roman"></div>
+    <input id="meaning-answer" class="big-answer" autocomplete="off" spellcheck="false" placeholder="Type the English meaning">
+    <div class="actions">
+      <button id="check">Check</button>
+      <button id="next">Next</button>
+    </div>
+    <div id="feedback"></div>
+  </div>
+</main>
+<p class="muted page-note">These answers have their own confidence. They do not change your spelling confidence.</p>
 
 <script src="/static/romanize.js"></script>
 <script src="/static/common.js"></script>
@@ -58,7 +62,7 @@ function showTally() {
   $("tally").textContent = `${right} / ${total} correct this session`;
 }
 
-const change = (before, after) => el("p", `Meaning confidence: ${pct(before)} → ${pct(after)}`, "muted");
+const change = (before, after) => confidenceMeter("Meaning confidence", before, after);
 
 function showResult(result) {
   const parts = [
@@ -68,8 +72,10 @@ function showResult(result) {
   ];
   if (!result.correct) {
     const asked = word;
+    const mark = $("marks").querySelector("span:nth-last-child(1 of [class])");
     parts.push(rightButton("/api/recall/accept", result.attempt_id, (accepted) => {
       right += 1;
+      mark.className = "hit";
       showTally();
       if (word !== asked) return;
       $("feedback").replaceChildren(el("p", "✓ You marked this answer as right.", "correct"),
@@ -90,6 +96,7 @@ async function checkAnswer() {
     const result = await api("/api/recall/answer", postJson({ word_id: asked.id, answer }));
     total += 1;
     if (result.correct) right += 1;
+    markSession(result.correct);
     showTally();
     if (word !== asked) return;
     showResult(result);

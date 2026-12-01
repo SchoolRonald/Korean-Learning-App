@@ -7,39 +7,54 @@
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/theme.js"></script>
 </head>
-<body>
+<body class="wide">
 <nav id="nav" data-page="/"></nav>
-<h1>Home</h1>
+<h1 class="sr-only">Home</h1>
 
 <div class="dash">
+  <section class="hero" aria-label="Today's goal">
+    <div id="goal"></div>
+    <a class="button-link" href="/practice/daily">Start daily review</a>
+  </section>
+
   <div id="tiles" class="tiles"></div>
 
-  <h2>Today's goal</h2>
-  <div id="goal"></div>
-  <p><a class="button-link" href="/practice/daily">Start daily review</a></p>
+  <div class="columns">
+    <section class="panel">
+      <h2>Study calendar</h2>
+      <p id="streak"></p>
+      <div id="calendar"></div>
+    </section>
+    <section class="panel">
+      <h2>What to do next</h2>
+      <ul id="next" class="next"></ul>
+    </section>
+  </div>
 
-  <h2>What to do next</h2>
-  <ul id="next" class="next"></ul>
+  <div class="columns even">
+    <section class="panel">
+      <h2>Learned over time</h2>
+      <div id="over-time"></div>
+    </section>
+    <section class="panel">
+      <h2>How well you know what you've learned</h2>
+      <div id="confidence"></div>
+    </section>
+  </div>
 
-  <h2>Study streak</h2>
-  <p id="streak"></p>
-  <div id="calendar"></div>
+  <section class="panel">
+    <h2>Lesson progress</h2>
+    <div id="lessons"></div>
+  </section>
 
-  <h2>Learned over time</h2>
-  <div id="over-time"></div>
-
-  <h2>How well you know what you've learned</h2>
-  <div id="confidence"></div>
-
-  <h2>Lesson progress</h2>
-  <div id="lessons"></div>
-
-  <h2>Common mistakes</h2>
-  <p class="muted">Only misses in the last 5 answers show here. Five right answers in a row clear an item.</p>
-  <h3>Words</h3>
-  <div id="missed-words"></div>
-  <h3>Grammar points</h3>
-  <div id="missed-grammar"></div>
+  <section class="panel">
+    <h2>Common mistakes</h2>
+    <p class="muted">Only misses in the last 5 answers show here. Five right answers in a row clear an item.</p>
+    <h3>Words</h3>
+    <div id="missed-words"></div>
+    <h3>Grammar points</h3>
+    <div id="missed-grammar"></div>
+  </section>
 </div>
 
 <div id="tip" class="tip" hidden></div>
@@ -100,16 +115,25 @@ function showTiles(t) {
   );
 }
 
-function showGoal(goal) {
-  const done = Math.min(goal.today / goal.target, 1);
-  const track = el("div", "", "track");
-  const fill = el("div", "", "fill");
-  fill.style.width = `${done * 100}%`;
-  track.append(fill);
-  track.dataset.tip = `${num(goal.today)} of ${num(goal.target)} answers today`;
-  const status = goal.today >= goal.target
-    ? el("p", `✓ Goal reached: ${num(goal.today)} answers today.`, "correct")
-    : el("p", `${num(goal.today)} / ${num(goal.target)} answers today`);
+function goalRing(done) {
+  const length = 2 * Math.PI * 46;
+  const ring = svg("svg", { viewBox: "0 0 110 110", class: "goal-ring", "aria-hidden": "true" });
+  const label = svg("text", { x: 55, y: 63, "text-anchor": "middle" });
+  label.textContent = pct(done);
+  ring.append(svg("circle", { cx: 55, cy: 55, r: 46 }));
+  if (done) {
+    ring.append(svg("circle", { cx: 55, cy: 55, r: 46, class: "done", "stroke-dasharray": `${done * length} ${length}`,
+                                transform: "rotate(-90 55 55)" }));
+  }
+  ring.append(label);
+  return ring;
+}
+
+function showGoal(goal, streak) {
+  const left = goal.target - goal.today;
+  const title = left > 0
+    ? `${plural(left, "more answer")} to reach today's goal`
+    : `✓ Goal reached: ${plural(goal.today, "answer")} today`;
 
   const input = el("input");
   input.type = "number";
@@ -140,8 +164,14 @@ function showGoal(goal) {
   onEnter(input, submit);
   const edit = el("label", "Answers per day ", "goal-edit");
   edit.append(input, save, note);
-  $("goal").replaceChildren(status, track,
-    el("p", "Answers in Words, Sentences and grammar practice all count.", "muted"), edit);
+  const change = el("details", "", "goal-change");
+  change.append(el("summary", "Change goal"),
+    el("div", "Answers in Words, Sentences and grammar practice all count."), edit);
+  const words = el("div");
+  words.append(el("p", title, "goal-title"),
+    el("p", `${num(goal.today)} of ${num(goal.target)} done. Current streak: ${plural(streak.current, "day")}.`, "goal-detail"),
+    change);
+  $("goal").replaceChildren(goalRing(Math.min(goal.today / goal.target, 1)), words);
 }
 
 function showNext(steps) {
@@ -227,7 +257,7 @@ function showOverTime(rows) {
     return;
   }
   const series = [["words", "Words", "s1"], ["grammar", "Grammar points", "s2"]];
-  const W = 600, H = 220, L = 40, R = 70, T = 10, B = 24;
+  const W = 520, H = 240, L = 40, R = 84, T = 10, B = 24;
   const max = Math.max(1, ...rows.map((r) => Math.max(r.words, r.grammar)));
   const yTicks = ticks(max), top = yTicks[yTicks.length - 1];
   const x = (i) => L + (rows.length === 1 ? (W - L - R) / 2 : (i / (rows.length - 1)) * (W - L - R));
@@ -395,7 +425,7 @@ async function load() {
     data = await api(`/api/dashboard?tz=${new Date().getTimezoneOffset()}`);
     if (!data.tiles.words_total) showError("No words loaded. Run the loader first (see README).");
     showTiles(data.tiles);
-    showGoal(data.goal);
+    showGoal(data.goal, data.streak);
     showNext(data.next);
     showCalendar(data.activity, data.streak, data.goal.target);
     showOverTime(data.learned_over_time);

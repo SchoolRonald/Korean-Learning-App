@@ -77,7 +77,7 @@ The menu has four sections. **Learn** pages teach new material, and **Practice**
 - **Practice > Sentences**: see Sentence mode below.
 - **Practice > Grammar review**: questions on the grammar points you learned, weakest first.
 - **Progress**: the words you missed recently, and your grammar confidence. **Word list** searches and sorts your words, and unlearns them.
-- **Settings**: dark mode, show romanization, show or hide the Debug checkbox, and tell the AI how you like things explained.
+- **Settings**: dark mode (also a button at the top of every page), show romanization, show or hide the Debug checkbox, and tell the AI how you like things explained.
 
 See [SPEC.md](SPEC.md) for the details.
 

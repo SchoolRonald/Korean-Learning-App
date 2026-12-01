@@ -9,22 +9,26 @@
 </head>
 <body>
 <nav id="nav" data-page="/practice/sentences"></nav>
-<h1>Sentence practice</h1>
-
-<div id="topic-filter"></div>
-<span class="muted" id="usage"></span>
-
-<div id="prompt" style="font-size: 1.5rem"></div>
-<p class="muted" id="hint"></p>
-<input id="answer" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Translate into Korean">
-<div>
-  <button id="check">Check</button>
-  <button id="next">New sentence</button>
-</div>
-<div><button id="report" class="tab" hidden>Report this sentence</button></div>
-
-<div id="feedback"></div>
-<p class="muted">Sentences and grading come from an AI model and have not been validated.
+<main class="stage long">
+  <div class="stage-head">
+    <h1>Sentence practice</h1>
+    <span class="muted" id="usage"></span>
+  </div>
+  <div class="stage-tools"><div id="topic-filter"></div></div>
+  <div class="stage-body">
+    <p class="ask-for">Translate into Korean</p>
+    <div id="prompt"></div>
+    <p class="muted" id="hint"></p>
+    <input id="answer" class="big-answer" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Translate into Korean">
+    <div class="actions">
+      <button id="check">Check</button>
+      <button id="next">New sentence</button>
+    </div>
+    <div><button id="report" class="tab" hidden>Report this sentence</button></div>
+    <div id="feedback"></div>
+  </div>
+</main>
+<p class="muted page-note">Sentences and grading come from an AI model and have not been validated.
 Only an exact match with the reference translation is checked deterministically.</p>
 
 <script src="/static/romanize.js"></script>

@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/theme.js"></script>
 </head>
-<body>
+<body class="narrow">
 <nav id="nav" data-page="/learn/words"></nav>
 <h1>Learn new words</h1>
 
@@ -34,8 +34,8 @@
   </div>
 </div>
 
-<div id="session" hidden>
-  <p><a id="back-link"></a></p>
+<div id="session" class="stage" hidden>
+  <div class="stage-head"><a id="back-link"></a></div>
   <h2 id="session-title"></h2>
   <p class="muted" id="step"></p>
   <div id="target"></div>
@@ -52,9 +52,9 @@
   </div>
   <ol id="reps-todo" class="reps"></ol>
   <div id="choices" class="word-choices" hidden></div>
-  <div>
+  <div class="actions">
     <button id="next" hidden>Next</button>
-    <button id="known" hidden>I already know this word</button>
+    <button id="known" class="tab" hidden>I already know this word</button>
   </div>
   <div id="result"></div>
   <p class="muted" id="known-note"></p>
@@ -83,10 +83,11 @@ const params = new URLSearchParams(location.search);
 
 async function startBatch() {
   $("feedback").replaceChildren();
-  $("result").replaceChildren();
+  $("result").replaceChildren(spinner("Getting new words"));
   try {
     words = await api(`/api/learn/batch?${source.query}`);
   } catch (e) {
+    $("result").replaceChildren();
     showError(e.message);
     return;
   }

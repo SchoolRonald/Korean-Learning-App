@@ -9,22 +9,28 @@
 </head>
 <body>
 <nav id="nav" data-page="/practice/words"></nav>
-<h1>Spelling drill</h1>
-
-<div id="topic-filter"></div>
-<span class="muted" id="tally"></span>
-<label class="choice-switch"><input type="checkbox" id="multiple"> Multiple choice for weak words</label>
-
-<div id="prompt"></div>
-<input id="answer" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type the Korean">
-<div id="choices" class="word-choices" hidden></div>
-<div>
-  <button id="check">Check</button>
-  <button id="next">Next</button>
-</div>
-
-<div id="feedback"></div>
-<p class="muted">Needs a Korean keyboard/input method enabled in your OS.</p>
+<main class="stage">
+  <div class="stage-head">
+    <h1>Spelling drill</h1>
+    <div class="session"><span class="marks" id="marks" aria-hidden="true"></span><span class="muted" id="tally"></span></div>
+  </div>
+  <div class="stage-tools">
+    <div id="topic-filter"></div>
+    <label class="choice-switch"><input type="checkbox" id="multiple"> Multiple choice for weak words</label>
+  </div>
+  <div class="stage-body">
+    <p class="ask-for">Write in Korean</p>
+    <div id="prompt"></div>
+    <input id="answer" class="big-answer" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type the Korean">
+    <div id="choices" class="word-choices" hidden></div>
+    <div class="actions">
+      <button id="check">Check</button>
+      <button id="next">Next</button>
+    </div>
+    <div id="feedback"></div>
+  </div>
+</main>
+<p class="muted page-note">Press Enter to check, then Enter again for the next word. Needs a Korean keyboard enabled in your OS.</p>
 
 <script src="/static/romanize.js"></script>
 <script src="/static/common.js"></script>
@@ -75,12 +81,14 @@ function showAnswerMode() {
 function countAnswer(correct) {
   total += 1;
   if (correct) right += 1;
+  markSession(correct);
   $("tally").textContent = `${right} / ${total} correct this session`;
 }
 
 async function pickChoice(choice) {
   if (!word || answered) return;
   answered = true;
+  $("check").disabled = true;
   const asked = word;
   let result;
   try {
@@ -92,6 +100,7 @@ async function pickChoice(choice) {
   } catch (e) {
     if (word !== asked) return;
     answered = false;
+    $("check").disabled = false;
     showError(e.message);
     return;
   }
@@ -106,8 +115,8 @@ async function pickChoice(choice) {
   $("feedback").replaceChildren(
     el("p", result.correct ? "✓ Correct!" : `✗ Not quite. The answer is ${answer}.`, result.correct ? "correct" : "wrong"),
     romanLine(answer),
-    el("p", `Confidence: ${pct(result.confidence_before)} → ${pct(result.confidence)}. ` +
-      "Picking counts for much less than typing.", "muted"),
+    confidenceMeter("Confidence", result.confidence_before, result.confidence),
+    el("p", "Picking counts for much less than typing.", "muted"),
   );
   refreshDebug();
   $("next").focus();
@@ -160,6 +169,7 @@ function showResult(result) {
     parts.push(list);
   }
   if (result.hint) parts.push(el("p", result.hint, "wrong"));
+  parts.push(confidenceMeter("Confidence", result.confidence_before, result.confidence));
   $("feedback").replaceChildren(...parts);
 }
 

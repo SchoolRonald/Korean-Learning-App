@@ -226,13 +226,13 @@ function showVerdict(r, item, answer) {
     nodes.push(el("p", "Checked by Jev (AI, unvalidated): same meaning, spelled exactly right, and uses this point.", "label"));
   }
   if (r.graded_by === "llm") nodes.push(el("p", "Graded by AI (unvalidated). Compare with the answers yourself.", "label"));
-  nodes.push(el("p", `Confidence for this point: ${pct(r.confidence_before)} → ${pct(r.confidence)}`, "muted"));
+  nodes.push(confidenceMeter("Confidence for this point", r.confidence_before, r.confidence));
   if (!r.correct) {
     const current = drill;
     nodes.push(rightButton("/api/grammar/accept", r.attempt_id, (accepted) => {
       if (drill !== current || current.item !== item) return;
       box.replaceChildren(el("p", "✓ You marked this answer as right.", "correct"),
-        el("p", `Confidence for this point: ${pct(r.confidence_before)} → ${pct(accepted.confidence)}`, "muted"));
+        confidenceMeter("Confidence for this point", r.confidence_before, accepted.confidence));
       if (current.accepted) current.accepted();
       refreshGrammarDebug();
       $("drill-next").focus();
