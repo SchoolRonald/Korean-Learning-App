@@ -184,6 +184,7 @@ button.word-choice.picked-wrong { background: var(--bad-bg); border: 2px solid v
 #ghost { position: absolute; inset: 0; box-sizing: border-box; border-color: transparent; white-space: pre; overflow: hidden; pointer-events: none; }
 #typebox #answer { position: relative; display: block; width: 100%; box-sizing: border-box; background: transparent; caret-color: var(--accent); }
 #typebox #answer:focus-visible { outline: 0; border-color: var(--accent); }
+#typebox #answer::placeholder { font-family: var(--font); font-size: 1.1rem; }
 #typebox.overlay #answer { color: transparent; }
 #ghost .rest { color: var(--muted); opacity: 0.55; }
 #ghost .ok { color: var(--ok); }

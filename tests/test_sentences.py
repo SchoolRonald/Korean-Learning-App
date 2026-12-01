@@ -500,3 +500,16 @@ def test_word_ending_like_copula_kept_when_in_list(conn, fake):
     mark_learned(conn, word_id(conn, "아니에요"))
     fake(name_reply([("아니에요", "아니에요", "no", "No", False)], english="No.", korean="아니에요."))
     assert get_sentence(conn)["tokens"][0]["base"] == "아니에요"
+
+
+def test_a_lone_geu_for_the_may_be_left_out():
+    tokens = [{"korean": "그", "base": "그", "english": "that"}, {"korean": "여자는", "base": "여자", "english": "woman"},
+              {"korean": "창문을", "base": "창문", "english": "window"}, {"korean": "열어요", "base": "열다", "english": "open"}]
+    reference = "그 여자는 창문을 열어요"
+    assert "여자는 창문을 열어요" in reference_variants(reference, tokens, "The woman opens the window.")
+    assert "여자는 창문을 열어요" not in reference_variants(reference, tokens, "That woman opens the window.")
+
+
+def test_geu_as_he_is_never_left_out():
+    tokens = [{"korean": "그", "base": "그", "english": "he"}, {"korean": "가요", "base": "가다", "english": "go"}]
+    assert reference_variants("그 가요", tokens, "He goes.") == ["그 가요"]

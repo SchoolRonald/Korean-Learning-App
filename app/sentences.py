@@ -366,19 +366,23 @@ def swap_demonstrative(token):
     return None
 
 
-def reference_variants(reference, tokens):
-    """The reference plus every version with its 그/저 words swapped, word by word."""
+def reference_variants(reference, tokens, english=None):
+    """The reference plus every version with its 그/저 words swapped, word by word. When the English
+    says "the" and never "that", a lone 그 may also be left out: Korean has no word for "the"."""
     words = reference.split(" ")
     if not tokens or len(tokens) != len(words):
         return [reference]
+    plain_the = english is not None and not re.search(r"\b(that|those)\b", english, re.IGNORECASE)
     options = []
     for word, token in zip(words, tokens):
+        choices = [word]
         swapped = swap_demonstrative(token)
         if swapped and word.startswith(token["korean"]):
-            options.append([word, swapped + word[len(token["korean"]):]])
-        else:
-            options.append([word])
-    return [" ".join(choice) for choice in itertools.product(*options)]
+            choices.append(swapped + word[len(token["korean"]):])
+        if word == "그" and plain_the and swapped:
+            choices.append("")
+        options.append(choices)
+    return [" ".join(w for w in choice if w) for choice in itertools.product(*options)]
 
 
 def parse_verdict(data):
@@ -477,7 +481,7 @@ def grade_sentence(conn, sentence_id, answer):
     english, reference, tokens = row[0], row[1], json.loads(row[2]) if row[2] else None
     words, points = sentence_parts(conn, tokens, json.loads(row[3]), json.loads(row[4]) if row[4] else [])
     answer = normalize(answer)
-    accepted = reference_variants(reference, tokens)
+    accepted = reference_variants(reference, tokens, english)
     all_right = ({w["id"]: True for w in words}, {p["id"]: True for p in points})
 
     if compact(answer) == compact(reference):
@@ -485,7 +489,8 @@ def grade_sentence(conn, sentence_id, answer):
         word_ok, point_ok = all_right
     elif any(compact(answer) == compact(v) for v in accepted):
         verdict, graded_by = "correct", "exact"
-        reason = "Matches the reference translation. 그 and 저 are both fine for English \"that\"/\"there\"."
+        reason = ("Matches the reference translation. 그 and 저 both work for \"that\", and Korean needs no word "
+                  "for \"the\".")
         word_ok, point_ok = all_right
     else:
         try:

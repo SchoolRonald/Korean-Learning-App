@@ -31,8 +31,8 @@ const COLUMNS = [
   { key: "hangul", label: "Korean", cell: (w) => koreanCell(w.hangul) },
   { key: "english", label: "English", cell: (w) => el("td", w.english) },
   { key: "lesson", label: "Lesson", cell: (w) => el("td", `${w.lesson}`, "num"), num: true },
-  { key: "confidence", label: "Spelling", cell: (w) => el("td", w.learned ? pct(w.confidence) : "-", "num"), num: true },
-  { key: "meaning_confidence", label: "Meaning",
+  { key: "confidence", label: "Spelling %", cell: (w) => el("td", w.learned ? pct(w.confidence) : "-", "num"), num: true },
+  { key: "meaning_confidence", label: "Meaning %",
     cell: (w) => el("td", w.learned ? pct(w.meaning_confidence) : "-", "num"), num: true },
   { key: "learned", label: "Learned", cell: learnedCell },
 ];
