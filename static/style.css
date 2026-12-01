@@ -62,7 +62,8 @@ button:is(.primary, #check, #next, #drill-check, #drill-next, #ask-send, #topic-
 .button-link { display: inline-block; padding: 0.65rem 1.5rem; border-radius: 999px; font-weight: 600; text-decoration: none; }
 a.button-link.quiet { background: transparent; border-color: var(--line); color: var(--text); }
 a.button-link.quiet:hover { background: var(--tint); border-color: var(--accent); }
-.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.6rem; }
+.actions > :is(button, .confirm) { margin-top: 0; }
 input:not([type="checkbox"], [type="radio"]), select, textarea { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 0.5rem 0.8rem; box-sizing: border-box; }
 input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
 input::placeholder { color: var(--muted); opacity: 0.75; }
@@ -122,7 +123,7 @@ summary { cursor: pointer; }
 .stage.long :is(.big-answer, #drill-answer) { width: 100%; max-width: 52rem; font-size: clamp(1.5rem, 3.5vw, 2.25rem); }
 .stage :is(.big-answer, #drill-answer):focus-visible { outline: 0; border-bottom-color: var(--accent); }
 .stage :is(.big-answer, #drill-answer)::placeholder { font-family: var(--font); font-size: 1.1rem; vertical-align: middle; }
-.stage .actions { margin-top: 0.5rem; }
+.stage .actions { margin-top: 1.25rem; }
 .stage :is(#report, #drill-report) { margin-top: 0.9rem; }
 .stage :is(#feedback, #drill-feedback, #result) > .label { margin-inline: auto; }
 .stage-body:has(> #feedback > .correct:first-child) .big-answer { border-bottom-color: var(--ok); }
