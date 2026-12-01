@@ -193,6 +193,10 @@ def item_ok(item_type, prompt, answers):
     return all(not korean_problems(f) for f in finished_sentences(item_type, prompt, answers))
 
 
+def unique(choices):
+    return list(dict.fromkeys(choices))
+
+
 def clean_item(item_type, raw):
     """A model item as stored, or None when it breaks the item's rules."""
     if not isinstance(raw, dict):
@@ -206,7 +210,7 @@ def clean_item(item_type, raw):
     if item_type in ("fill", "compare") and text.get("sentence", "").count(BLANK) != 1:
         return None
     if item_type == "compare":
-        choices = [" ".join(str(c).split()) for c in raw.get("choices") or [] if str(c).strip()]
+        choices = unique(" ".join(str(c).split()) for c in raw.get("choices") or [] if str(c).strip())
         if not 2 <= len(choices) <= 3 or not set(answers) <= set(choices):
             return None
         text["choices"] = choices
@@ -353,8 +357,11 @@ def prefetch_items(conn, point_id):
 
 
 def present_item(row, point):
+    prompt = json.loads(row["prompt"])
+    if "choices" in prompt:
+        prompt["choices"] = unique(prompt["choices"])
     return {"id": row["id"], "point": {"id": point["id"], "title": point["title"], "pattern": point["pattern"]},
-            "type": row["type"], "type_name": TYPE_NAMES[row["type"]], **json.loads(row["prompt"])}
+            "type": row["type"], "type_name": TYPE_NAMES[row["type"]], **prompt}
 
 
 def drill_classes(conn, point_id):

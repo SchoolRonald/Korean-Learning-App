@@ -41,7 +41,7 @@
   <div id="target"></div>
   <div id="target-roman"></div>
   <p id="meaning"></p>
-  <p class="muted" id="word-type"></p>
+  <p id="word-type"></p>
   <ol id="reps-done" class="reps"></ol>
   <div class="rep-row">
     <span class="rep-number" id="rep-number" hidden></span>
@@ -175,6 +175,10 @@ function advance() {
   else nextPhase();
 }
 
+function wordType(w) {
+  return w.type ? el("span", w.type, "word-type") : "";
+}
+
 function showItem() {
   closeConfirms();
   current = queue[0];
@@ -186,7 +190,7 @@ function showItem() {
   $("next").hidden = true;
   $("known").hidden = false;
   $("result").replaceChildren();
-  $("word-type").textContent = phase === "type" && w.type ? `Word type: ${w.type}` : "";
+  $("word-type").replaceChildren(phase === "type" ? wordType(w) : "");
   const left = `${queue.length} left in this step`;
   if (phase === "type") {
     $("step").textContent = `Step 1 of 5: type the word ${REPS} times, with space or Enter after each. ${left}.`;
@@ -255,7 +259,7 @@ function pick(button, right) {
   }
   $("result").replaceChildren(
     el("p", right ? "✓ Correct!" : "✗ Not quite. You'll see this one again.", right ? "correct" : "wrong"),
-    el("p", `${w.form} means: ${w.english}`), romanLine(w.form),
+    el("p", `${w.form} means: ${w.english}`), romanLine(w.form), wordType(w),
   );
   $("next").hidden = false;
   $("next").focus();
@@ -393,7 +397,7 @@ async function checkAnswer() {
       if (!r.correct) for (const line of r.feedback) parts.push(el("p", line, "muted"));
     }
     if (!r.correct) queue.push(current);
-    $("result").replaceChildren(...parts);
+    $("result").replaceChildren(...parts, wordType(w));
     waiting = true;
     $("answer").disabled = true;
     $("next").hidden = false;

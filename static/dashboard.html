@@ -14,7 +14,7 @@
 <div class="dash">
   <section class="hero" aria-label="Today's goal">
     <div id="goal"></div>
-    <a class="button-link" href="/practice/daily">Start daily review</a>
+    <a class="button-link" id="goal-action" href="/practice/daily">Start daily review</a>
   </section>
 
   <div id="tiles" class="tiles"></div>
@@ -172,6 +172,7 @@ function showGoal(goal, streak) {
     el("p", `${num(goal.today)} of ${num(goal.target)} done. Current streak: ${plural(streak.current, "day")}.`, "goal-detail"),
     change);
   $("goal").replaceChildren(goalRing(Math.min(goal.today / goal.target, 1)), words);
+  $("goal-action").textContent = left > 0 ? "Start daily review" : "Keep practicing";
 }
 
 function showNext(steps) {
@@ -436,6 +437,13 @@ async function load() {
     showError(e.message);
   }
 }
+
+// With the goal reached, go straight to more review. The daily page would only ask again.
+$("goal-action").addEventListener("click", (e) => {
+  if (!data || data.goal.today < data.goal.target) return;
+  e.preventDefault();
+  goToDailyStep(0, true).catch((error) => showError(error.message));
+});
 
 load();
 </script>

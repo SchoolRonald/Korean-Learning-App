@@ -28,28 +28,33 @@ Switch with <b>Ctrl + Space</b>.</p>
 <p class="muted">Korean 2-set (두벌식) layout. The small letter at the top right is what Shift gives.</p>
 <div id="keyboard"></div>
 <p id="key-help" class="muted"></p>
-<label for="key-practice">Practice: type here and watch the keys light up</label>
-<input id="key-practice" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type in Korean">
+<div class="key-practice">
+  <label for="key-practice">Practice: type here and watch the keys light up</label>
+  <input id="key-practice" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type in Korean">
+</div>
 <p id="practice-hint" class="wrong"></p>
 
 <h2>4. Letter quiz</h2>
-<label>Mode
-  <select id="mode">
-    <option value="letter">See letter, type it</option>
-    <option value="sound">See sound, type the letter</option>
-  </select>
-</label>
-<button id="start">Start quiz</button>
-<div id="quiz-play" hidden>
-  <p class="muted" id="quiz-progress"></p>
-  <p id="quiz-ask"></p>
-  <div id="prompt"></div>
-  <input id="quiz-answer" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type the letter, then Enter">
-  <p id="quiz-hint" class="wrong"></p>
-  <div id="quiz-feedback"></div>
-  <button id="quiz-next" hidden>Next</button>
-</div>
-<div id="quiz-results"></div>
+<section class="stage quiz-card" id="quiz-card">
+  <div class="quiz-start">
+    <label for="mode">Mode</label>
+    <select id="mode">
+      <option value="letter">See letter, type it</option>
+      <option value="sound">See sound, type the letter</option>
+    </select>
+    <button id="start">Start quiz</button>
+  </div>
+  <div id="quiz-play" hidden>
+    <p class="muted" id="quiz-progress"></p>
+    <p id="quiz-ask"></p>
+    <div id="prompt"></div>
+    <input id="quiz-answer" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type the letter, then Enter">
+    <p id="quiz-hint" class="wrong"></p>
+    <div id="quiz-feedback"></div>
+    <button id="quiz-next" hidden>Next</button>
+  </div>
+  <div id="quiz-results"></div>
+</section>
 <div id="feedback"></div>
 
 <script src="/static/romanize.js"></script>
@@ -174,6 +179,7 @@ function startQuiz() {
   $("quiz-results").replaceChildren();
   $("quiz-play").hidden = false;
   showQuestion();
+  $("quiz-card").scrollIntoView({ block: "center" });
 }
 
 function asked(letter) {
@@ -191,7 +197,7 @@ function showQuestion() {
   $("quiz-hint").textContent = "";
   $("quiz-feedback").replaceChildren();
   $("quiz-next").hidden = true;
-  $("quiz-answer").focus();
+  $("quiz-answer").focus({ preventScroll: true });
 }
 
 // Enter checks the answer and shows ✓ or ✗; Enter again (or Next) moves on.
@@ -264,6 +270,7 @@ function showResults() {
   again.addEventListener("click", startQuiz);
   parts.push(again);
   $("quiz-results").replaceChildren(...parts);
+  $("quiz-card").scrollIntoView({ block: "nearest" });
 }
 
 // With the Korean keyboard on, the browser reports key presses as "Process" (key code 229)

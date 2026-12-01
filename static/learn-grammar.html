@@ -19,7 +19,7 @@
 <div id="feedback"></div>
 
 <div id="lesson-view" hidden>
-  <p><a href="/learn/grammar">← All grammar points</a></p>
+  <p><a href="/learn/grammar">← Back to the grammar list</a></p>
   <div class="point-head">
     <div>
       <p class="muted" id="point-meta"></p>
@@ -75,7 +75,7 @@
   <div id="drill" hidden></div>
 </div>
 
-<div id="done-view" hidden>
+<div id="done-view" class="stage" hidden>
   <h2 id="done-title" class="correct"></h2>
   <div id="done-actions"></div>
 </div>
@@ -122,8 +122,13 @@ async function showList() {
   }
   $("continue").replaceChildren(card);
   $("outline").replaceChildren(...data.lessons.map((group) => {
-    const heading = el("summary", `Lesson ${group.lesson} `, "lesson-heading");
-    heading.append(el("span", `${group.learned} of ${group.points.length} learned`, "muted"));
+    const heading = el("summary", "", "lesson-heading");
+    const bar = el("span", "", "progress-bar");
+    const fill = el("span");
+    fill.style.width = `${(100 * group.learned) / group.points.length}%`;
+    bar.append(fill);
+    heading.append(el("span", `Lesson ${group.lesson}`, "lesson-name"), bar,
+      el("span", `${group.learned} of ${group.points.length} learned`, "muted"));
     const list = el("ul", "", "point-list");
     for (const p of group.points) {
       const link = pointLink(p, "", "point-row");
@@ -368,11 +373,13 @@ async function finishPoint() {
   showLearned(true);
   const data = await api("/api/grammar/outline");
   const actions = [];
-  if (data.next) actions.push(pointLink(data.next, `Next point: ${data.next.title}`, "button-link"));
+  if (data.next) actions.push(pointLink(data.next, `Next lesson: ${data.next.title}`, "button-link"));
   else actions.push(el("p", "You have learned every grammar point."));
-  const all = el("a", "All grammar points");
+  const more = el("button", "Practice this point more");
+  more.addEventListener("click", () => startPractice().catch((e) => showError(e.message)));
+  const all = el("a", "← Back to the grammar list", "button-link quiet");
   all.href = "/learn/grammar";
-  actions.push(all);
+  actions.push(more, all);
   $("done-title").textContent = `✓ Learned: ${point.title}`;
   $("done-actions").replaceChildren(...actions);
   $("feedback").replaceChildren();
