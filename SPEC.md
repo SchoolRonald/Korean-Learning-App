@@ -305,7 +305,7 @@ The server removes any example, or "right" sentence in Common mistakes, with a s
 
 ### Adapting the explanation
 
-Each step of a lesson has a **Help me with this** button. It opens one panel with these controls:
+Each step of a lesson has a **Confused? Ask AI about this lesson** button. It opens one panel with these controls:
 
 1. **Explain it differently**: one AI call writes a new explanation from an angle the earlier ones did not use (an analogy, a story, a contrast with English, taking sentences apart).
 2. **One text box** with two buttons:
@@ -391,7 +391,7 @@ A row opens `/learn/grammar?point=<id>`, learned or not. Progress, Home and Sent
    A step with no content is skipped. **Practice this point** is on the last step. Lessons saved before sections existed have no summary, so their last step holds the button.
 3. **Back** and **Next** move between steps. A row of progress bars shows the place, and each one jumps to its step. A quiz does not block Next. A quiz answer stays when the learner leaves the step and comes back.
 4. The address holds the step (`#step=3`), so a reload keeps the place.
-5. Every step shows the Help me with this button, the "AI-written, not validated by a native speaker" label and the source line.
+5. Every step shows the Confused? Ask AI about this lesson button, the "AI-written, not validated by a native speaker" label and the source line.
 6. When the lesson cannot be written, the page shows the reason and a **Try again** button.
 
 ### Practice a point

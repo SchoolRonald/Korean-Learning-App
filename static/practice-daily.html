@@ -12,8 +12,7 @@
 <main class="stage">
   <div class="stage-body">
     <h1>Daily review</h1>
-    <p class="muted">Mixes spelling, meanings, grammar and sentences, weakest first, until you reach today's goal.
-    A new sentence needs a paid AI call.</p>
+    <p class="muted">One run that mixes your practice, weakest first, until you reach today's goal.</p>
     <div id="daily"></div>
     <div id="feedback"></div>
   </div>
@@ -28,15 +27,25 @@ function startButton(text, extra) {
   return button;
 }
 
+const MIX_NAMES = { words: "Spelling", meanings: "Meanings", grammar: "Grammar", sentences: "Sentences" };
+
 function showDaily({ goal, plan }) {
   if (!plan.length) {
-    const link = el("a", "Learn some words first");
+    const link = el("a", "Learn new words", "button-link");
     link.href = "/learn/words";
-    $("daily").replaceChildren(el("p", "There is nothing to review yet."), link);
+    $("daily").replaceChildren(el("p", "There is nothing to review yet. Learn some words first."), link);
     return;
   }
+  const mix = el("ul", "", "daily-mix");
+  mix.append(...[...new Set(plan)].map((name) => el("li", MIX_NAMES[name])));
+  const bar = el("div", "", "daily-progress");
+  const track = el("div", "", "track");
+  const fill = el("div", "", "fill");
+  fill.style.width = `${Math.min(goal.today / goal.target, 1) * 100}%`;
+  track.append(fill);
+  bar.append(track);
   const left = goal.target - goal.today;
-  $("daily").replaceChildren(...(left > 0
+  $("daily").replaceChildren(mix, bar, ...(left > 0
     ? [el("p", `${goal.today} of ${goal.target} answers today. ${left} to go.`), startButton("Start", false)]
     : [el("p", `✓ Goal reached: ${goal.today} answers today.`, "correct"), startButton("Keep going", true)]));
 }

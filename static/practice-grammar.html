@@ -54,17 +54,13 @@ function review() {
 
 function showReviewError(error) {
   $("drill").hidden = true;
-  const parts = [el("p", error.message, "wrong")];
-  if (error.status === 404) {
-    const link = el("a", "Learn a grammar point first");
-    link.href = "/learn/grammar";
-    parts.push(link);
-  } else {
-    const again = el("button", "Try again");
-    again.addEventListener("click", () => review().catch((e) => showError(e.message)));
-    parts.push(again);
+  if (error.status === 404 && !reviewPoints.length) {
+    showEmpty("Learn a grammar point first. Then come back to review it.", "/learn/grammar", "Learn grammar");
+    return;
   }
-  $("feedback").replaceChildren(...parts);
+  const again = el("button", "Try again");
+  again.addEventListener("click", () => review().catch((e) => showError(e.message)));
+  $("feedback").replaceChildren(el("p", error.message, "wrong"), again);
 }
 
 let learnedPoints = [];

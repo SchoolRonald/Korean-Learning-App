@@ -38,7 +38,7 @@ EASE = (0.99, 0.99, 0.98, 0.95, 0.82)
 WEAK_POINTS = ("subject-particle-i-ga", "particle-do", "good-vs-like")
 FRESH_SENTENCES = ("I see that puppy.", "The woman opens the window.", "The doctor closes the window.")
 BAD_SENTENCES = ("This is a city.",)
-CONTENT_TABLES = ("grammar_items", "verb_classes", "sentences")
+CONTENT_TABLES = ("grammar_items", "verb_classes", "sentences", "word_types")
 
 
 def read_only(path):

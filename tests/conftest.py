@@ -2,7 +2,7 @@ import logging
 
 import pytest
 
-from app import jev, llm
+from app import jev, llm, word_types
 
 
 class NoKeyClient:
@@ -18,6 +18,7 @@ def no_real_ai(monkeypatch):
     monkeypatch.setattr(llm.log, "handlers",
                         [h for h in llm.log.handlers if not isinstance(h, logging.FileHandler)])
     monkeypatch.setattr(jev, "_paused_until", 0.0)
+    monkeypatch.setattr(word_types, "ai_types", lambda words: {})
     monkeypatch.setattr(llm, "_client", None)
     monkeypatch.setattr(llm.anthropic, "Anthropic", lambda *args, **kwargs: NoKeyClient())
     monkeypatch.delenv("JEV_API_KEY", raising=False)

@@ -4,6 +4,7 @@ import time
 from app import krdict
 from app.drill import now_iso
 from app.learn import meanings, split_meanings
+from app.llm import LLMError, call_json
 from app.verbs import PAUSE_AFTER_FAILURE, english_words, quick_fetch
 
 TYPES = {
@@ -36,25 +37,57 @@ def choose_type(matches, english):
     return " / ".join(dict.fromkeys(TYPES[m["pos"]] for m, s in zip(matches, scores) if s == best))
 
 
-def add_types(conn, words, get=quick_fetch):
+AI_SYSTEM = """For each Korean vocabulary word, give its part of speech for the English meaning shown.
+Use one of: """ + ", ".join(dict.fromkeys(TYPES.values())) + """, or "unclear" when you are not sure."""
+
+
+def ai_types(words):
+    """Haiku's part of speech for each word, for when krdict cannot be reached. {} when it fails too."""
+    allowed = list(dict.fromkeys(TYPES.values())) + ["unclear"]
+    schema = {"type": "object", "properties": {"types": {"type": "array", "items": {
+        "type": "object", "properties": {"index": {"type": "integer"}, "type": {"type": "string", "enum": allowed}},
+        "required": ["index", "type"], "additionalProperties": False}}},
+        "required": ["types"], "additionalProperties": False}
+    lines = "\n".join(f"{i}. {w['form']} = {w['english']}" for i, w in enumerate(words))
+    try:
+        data = call_json("word-types", AI_SYSTEM, lines, schema, max_tokens=1500)
+    except LLMError:
+        return {}
+    return {t["index"]: t["type"] for t in data.get("types", [])
+            if isinstance(t, dict) and t.get("type") in allowed and t["type"] != "unclear"}
+
+
+def add_types(conn, words, get=quick_fetch, ask_ai=None):
     """Sets each word's "type", looking up in krdict the ones not saved yet. A word has None when
     its type is unclear or krdict cannot be reached. An unreachable krdict is left alone for a while."""
     global _paused_until
     online = bool(os.environ.get("KRDICT_API_KEY")) and time.time() >= _paused_until
+    missing = []
     for word in words:
         row = conn.execute("SELECT type FROM word_types WHERE hangul = ? AND english = ?",
                            (word["hangul"], word["english"])).fetchone()
         word["type"] = row[0] if row else None
-        if row or not online:
+        if row:
+            continue
+        if not online:
+            missing.append(word)
             continue
         try:
             matches = [m for m in krdict.search(word["form"], get) if m["word"] == word["form"]]
         except krdict.KrdictError:
             _paused_until = time.time() + PAUSE_AFTER_FAILURE
             online = False
+            missing.append(word)
             continue
         word["type"] = choose_type(matches, word["english"])
         conn.execute("INSERT OR REPLACE INTO word_types (hangul, english, type, created_at) VALUES (?, ?, ?, ?)",
                      (word["hangul"], word["english"], word["type"], now_iso()))
+        conn.commit()
+    if missing:
+        for i, kind in (ask_ai or ai_types)(missing).items():
+            if 0 <= i < len(missing):
+                missing[i]["type"] = kind
+                conn.execute("INSERT OR REPLACE INTO word_types (hangul, english, type, created_at) VALUES (?, ?, ?, ?)",
+                             (missing[i]["hangul"], missing[i]["english"], kind, now_iso()))
         conn.commit()
     return words

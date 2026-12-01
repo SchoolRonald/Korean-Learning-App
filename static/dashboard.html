@@ -173,6 +173,14 @@ function showGoal(goal, streak) {
     change);
   $("goal").replaceChildren(goalRing(Math.min(goal.today / goal.target, 1)), words);
   $("goal-action").textContent = left > 0 ? "Start daily review" : "Keep practicing";
+  $("goal-action").href = "/practice/daily";
+  if (!data.tiles.words_learned && !data.tiles.grammar_learned) {
+    words.replaceChildren(el("p", "Welcome to Gongbu", "goal-title"),
+      el("p", "Start with the Korean alphabet, then learn your first words, 5 at a time.", "goal-detail"));
+    $("goal-action").textContent = "Start with Hangul basics";
+    $("goal").replaceChildren(words);
+    $("goal-action").href = "/learn/basics";
+  }
 }
 
 function showNext(steps) {
@@ -440,7 +448,7 @@ async function load() {
 
 // With the goal reached, go straight to more review. The daily page would only ask again.
 $("goal-action").addEventListener("click", (e) => {
-  if (!data || data.goal.today < data.goal.target) return;
+  if (!data || data.goal.today < data.goal.target || !data.tiles.words_learned) return;
   e.preventDefault();
   goToDailyStep(0, true).catch((error) => showError(error.message));
 });

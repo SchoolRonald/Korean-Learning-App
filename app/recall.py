@@ -5,6 +5,7 @@ does not show."""
 import random
 from datetime import datetime, timezone
 
+from app import synonyms
 from app.drill import now_iso
 from app.learn import english_ok, word_meanings
 from app.memory import confidence_parts, in_scope, recent_counts, word_stats
@@ -56,10 +57,12 @@ def grade(conn, word_id, answer):
         return None
     expected = "; ".join(r[0] for r in conn.execute(
         "SELECT english FROM words WHERE hangul = ? ORDER BY id != ?, id", (word[0], word_id)))
-    correct = english_ok(expected, answer, word_meanings(conn))
+    verdict = synonyms.check(conn, word[0], expected, answer, english_ok, word_meanings(conn))
+    correct = verdict["correct"]
     before = meaning_confidence(conn, word_id)
     cur = conn.execute("INSERT INTO meaning_attempts (word_id, answer, correct, ts) VALUES (?, ?, ?, ?)",
                        (word_id, answer, int(correct), now_iso()))
     conn.commit()
-    return {"correct": correct, "expected": expected, "hangul": word[0], "attempt_id": cur.lastrowid,
+    return {"correct": correct, "note": verdict["note"], "expected": expected, "hangul": word[0],
+            "attempt_id": cur.lastrowid,
             "confidence_before": before, "confidence": meaning_confidence(conn, word_id)}

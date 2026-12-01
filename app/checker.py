@@ -59,7 +59,14 @@ def check(expected, answer):
     }
     if re.search(r"[A-Za-z]", ans):
         result["hint"] = "Your answer has Latin letters. Is the Korean keyboard on?"
+    elif not result["correct"] and looks_conjugated(exp, ans):
+        result["hint"] = "Type verbs and adjectives in the dictionary form, which ends in 다 (먹다, not 먹어요)."
     return result
+
+
+def looks_conjugated(expected, answer):
+    """A polite ending (먹어요, 갑니다) typed where a dictionary form (먹다) is asked for."""
+    return expected.endswith("다") and answer.endswith(("요", "니다"))
 
 
 def describe(syllables):

@@ -122,3 +122,13 @@ def test_check_entry_feedback_uses_closest_form():
 
 def test_check_entry_still_rejects_wrong():
     assert not check_entry("평생 (동안)", "동안")["correct"]
+
+
+@pytest.mark.parametrize("expected, typed", [("먹다", "먹어요"), ("공부하다", "공부해요"), ("가다", "갑니다")])
+def test_a_conjugated_answer_gets_a_dictionary_form_hint(expected, typed):
+    result = check(expected, typed)
+    assert not result["correct"] and "dictionary form" in result["hint"]
+
+
+def test_a_noun_gets_no_conjugation_hint():
+    assert "hint" not in check("학교", "학교요")

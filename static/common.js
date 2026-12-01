@@ -11,7 +11,7 @@ const MENU = [
   ] },
   { label: "Practice", href: "/practice", pages: [
     { label: "Daily review", href: "/practice/daily", help: "One run that mixes the others until you reach today's goal." },
-    { label: "Words", href: "/practice/words", help: "Spell the words you learned, weakest first." },
+    { label: "Spelling", href: "/practice/words", help: "Spell the words you learned, weakest first." },
     { label: "Meanings", href: "/practice/meanings", help: "Read a Korean word you learned and type what it means." },
     { label: "Sentences", href: "/practice/sentences", help: "Translate short sentences made from your words and grammar." },
     { label: "Grammar review", href: "/practice/grammar", help: "Answer questions on the grammar you learned, weakest first." },
@@ -125,17 +125,20 @@ async function refreshHeader() {
     days.href = "/";
     const today = el("a", "", "pill");
     today.href = "/practice/daily";
+    today.title = "Answers today, out of your daily goal";
     const track = el("span", "", "pill-track");
     const fill = el("span");
     fill.style.width = `${Math.min(goal.today / goal.target, 1) * 100}%`;
     track.append(fill);
-    today.append(track, `${goal.today} / ${goal.target} today`);
+    today.append(track, `${goal.today} / ${goal.target} answers today`);
     $("header-stats").replaceChildren(days, today);
   } catch {}
 }
 
 function drawHub(sectionHref) {
-  for (const page of MENU.find((m) => m.href === sectionHref).pages) {
+  const pages = MENU.find((m) => m.href === sectionHref).pages;
+  $("hub").classList.toggle("featured", pages.length % 2 === 1);
+  for (const page of pages) {
     const card = el("a", "", "hub-card");
     card.href = page.href;
     card.append(el("b", page.label), el("span", page.help, "muted"));
@@ -194,7 +197,7 @@ function bigSpinner(message) {
 // "Why is this wrong?": Haiku explains an answer Jev marked wrong. The grade itself stays as it is.
 function whyButton(path, body) {
   const box = el("div", "", "why");
-  const button = el("button", "Why is this wrong?");
+  const button = el("button", "Why is this wrong? Ask AI", "why-button");
   button.addEventListener("click", async () => {
     button.disabled = true;
     box.replaceChildren(spinner("Asking for an explanation"));
@@ -359,6 +362,29 @@ document.addEventListener("click", (e) => {
   const boxes = stage.querySelectorAll("#answer, #meaning-answer, #drill-answer");
   [...boxes].find((box) => !box.disabled && box.offsetParent)?.focus();
 });
+
+// A friendly page in place of the exercise when there is nothing to practice yet. The exercise
+// stays in the page, hidden, so it comes back on the next successful load.
+function showEmpty(message, href, label) {
+  const body = document.querySelector(".stage-body");
+  if (!body) return showError(message);
+  let box = $("empty");
+  if (!box) {
+    box = el("div", "", "empty-state");
+    box.id = "empty";
+    body.prepend(box);
+  }
+  const link = el("a", label, "button-link");
+  link.href = href;
+  box.replaceChildren(el("p", message), link);
+  body.classList.add("empty");
+}
+
+function clearEmpty() {
+  document.querySelector(".stage-body")?.classList.remove("empty");
+}
+
+const NEEDS_WORDS = ["Learn some words first. Then come back to practice them.", "/learn/words", "Learn new words"];
 
 function showError(message) {
   $("feedback").replaceChildren(el("p", message, "wrong"));

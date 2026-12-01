@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from app.db import DB_PATH, connect, init_db
 from app.drill import CHOICE_BELOW, choices_for, grade_word, record_pick, record_word_attempt
-from app import ask, corrections, daily, dashboard, grammar, jev, practice, profile, recall
+from app import ask, corrections, daily, dashboard, grammar, jev, practice, profile, recall, synonyms
 from app.checker import answer_variants
 from app.learn import HANGUL, batch, cloze_check, course_map, english_ok, get_word, mark_learned, topic_words, unmark_learned, word_meanings
 from app.llm import LLMError, usage_summary
@@ -281,7 +281,8 @@ def api_learn_check(body: LearnCheck):
     if word is None:
         raise HTTPException(404, "Unknown word")
     if body.step == "english":
-        return {"correct": english_ok(word[1], body.answer, word_meanings(db())), "expected": word[1]}
+        verdict = synonyms.check(db(), word[0], word[1], body.answer, english_ok, word_meanings(db()))
+        return {**verdict, "expected": word[1]}
     form = answer_variants(word[0])[0]
     if body.index is None or not 0 <= body.index < len(form) or not HANGUL.match(form[body.index]):
         raise HTTPException(400, "Bad cloze index")

@@ -122,12 +122,15 @@ def next_steps(words, points, goal):
     learned_words = [w for w in words if w["learned"]]
     learned_points = sorted((p for p in points if p["learned"]), key=lambda p: (p["confidence"], p["lesson"]))
     steps = []
+    if not learned_words and not learned_points:
+        steps.append({"text": "New to Korean? Start with the alphabet in Hangul basics", "href": "/learn/basics"})
     left = goal["target"] - goal["today"]
-    if left > 0:
-        steps.append({"text": f"Answer {left} more to reach today's goal of {goal['target']}", "href": "/practice/words"})
+    if left > 0 and (learned_words or learned_points):
+        steps.append({"text": f"Answer {left} more to reach today's goal of {goal['target']}", "href": "/practice/daily"})
     review = sum(1 for w in learned_words if w["confidence"] < STRONG)
     if review:
-        steps.append({"text": f"Review {review} words that are weak or fading", "href": "/practice/words"})
+        noun = "word that is" if review == 1 else "words that are"
+        steps.append({"text": f"Review {review} {noun} weak or fading", "href": "/practice/words"})
     new_words = len(words) - len(learned_words)
     if new_words:
         steps.append({"text": f"Learn new words ({new_words} left)", "href": "/learn/words"})

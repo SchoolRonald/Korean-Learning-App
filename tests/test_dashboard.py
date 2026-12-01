@@ -162,9 +162,15 @@ def test_next_steps(conn):
     learn(conn, "물")
     learn_point(conn, "topic")
     steps = dashboard.dashboard(conn, now=NOW)["next"]
-    assert [s["href"] for s in steps] == ["/practice/words", "/practice/words", "/learn/words", "/learn/grammar?point=topic", "/learn/grammar"]
+    assert [s["href"] for s in steps] == ["/practice/daily", "/practice/words", "/learn/words", "/learn/grammar?point=topic", "/learn/grammar"]
     assert steps[0]["text"] == "Answer 20 more to reach today's goal of 20"
-    assert "1 words" in steps[1]["text"] and "3 left" in steps[2]["text"]
+    assert "1 word that is" in steps[1]["text"] and "3 left" in steps[2]["text"]
+
+
+def test_a_new_learner_starts_with_hangul(conn):
+    steps = dashboard.dashboard(conn, now=NOW)["next"]
+    assert steps[0]["href"] == "/learn/basics"
+    assert all(s["href"] != "/practice/daily" for s in steps)
 
 
 def test_next_steps_leave_out_what_does_not_apply(conn):

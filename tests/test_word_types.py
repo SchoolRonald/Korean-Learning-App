@@ -39,9 +39,17 @@ def test_an_unreachable_dictionary_is_asked_once_and_saves_nothing(conn):
         calls.append(args)
         raise krdict.KrdictError("down")
 
-    assert [w["type"] for w in add_types(conn, [word(), word()], fail)] == [None, None]
+    assert [w["type"] for w in add_types(conn, [word(), word()], fail, lambda words: {})] == [None, None]
     assert len(calls) == 1
     assert conn.execute("SELECT count(*) FROM word_types").fetchone()[0] == 0
+
+
+def test_ai_names_the_type_when_the_dictionary_is_down(conn):
+    def fail(*args):
+        raise krdict.KrdictError("down")
+
+    assert add_types(conn, [word()], fail, lambda words: {0: "adjective"})[0]["type"] == "adjective"
+    assert add_types(conn, [word()], None, None)[0]["type"] == "adjective"
 
 
 def entry(pos, *english):

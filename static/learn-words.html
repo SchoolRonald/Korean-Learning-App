@@ -37,6 +37,7 @@
 <div id="session" class="stage" hidden>
   <div class="stage-head"><a id="back-link"></a></div>
   <h2 id="session-title"></h2>
+  <ol class="steps-bar" id="steps-bar" aria-label="Steps in this set"></ol>
   <p class="muted" id="step"></p>
   <div id="target"></div>
   <div id="target-roman"></div>
@@ -58,8 +59,7 @@
   </div>
   <div id="result"></div>
   <p class="muted" id="known-note"></p>
-  <p class="muted">Each set: type every word 3 times, pick answers from choices, type each meaning in English, then fill
-  in a missing syllable. Words you finish here become available in Practice.</p>
+  <p class="muted">Words you finish here become available in Practice.</p>
 </div>
 
 <div id="feedback"></div>
@@ -69,6 +69,7 @@
 <script>
 const REPS = 3;
 const PHASES = ["type", "pick-meaning", "pick-korean", "english", "cloze"];
+const PHASE_NAMES = ["Type it", "Pick the meaning", "Pick the Korean", "Write the meaning", "Fill the blank"];
 const picking = () => Boolean(phase) && phase.startsWith("pick-");
 let words = [];
 let phase = null;
@@ -175,6 +176,15 @@ function advance() {
   else nextPhase();
 }
 
+function drawStepsBar() {
+  const now = PHASES.indexOf(phase);
+  $("steps-bar").replaceChildren(...PHASE_NAMES.map((name, i) => {
+    const li = el("li", `${i + 1}. ${name}`, i < now ? "done" : i === now ? "now" : "");
+    if (i === now) li.setAttribute("aria-current", "step");
+    return li;
+  }));
+}
+
 function wordType(w) {
   return w.type ? el("span", w.type, "word-type") : "";
 }
@@ -192,26 +202,27 @@ function showItem() {
   $("result").replaceChildren();
   $("word-type").replaceChildren(phase === "type" ? wordType(w) : "");
   const left = `${queue.length} left in this step`;
+  drawStepsBar();
   if (phase === "type") {
-    $("step").textContent = `Step 1 of 5: type the word ${REPS} times, with space or Enter after each. ${left}.`;
+    $("step").textContent = `Type the word ${REPS} times, with space or Enter after each. ${left}.`;
     $("target").textContent = w.form;
     $("meaning").textContent = w.english;
     $("answer").placeholder = "";
   } else if (phase === "pick-meaning") {
-    $("step").textContent = `Step 2 of 5: pick what it means (click, or press its number). ${left}.`;
+    $("step").textContent = `Pick what it means (click, or press its number). ${left}.`;
     $("target").textContent = w.form;
     $("meaning").textContent = "";
   } else if (phase === "pick-korean") {
-    $("step").textContent = `Step 3 of 5: pick the Korean word (click, or press its number). ${left}.`;
+    $("step").textContent = `Pick the Korean word (click, or press its number). ${left}.`;
     $("target").textContent = w.english;
     $("meaning").textContent = "";
   } else if (phase === "english") {
-    $("step").textContent = `Step 4 of 5: what does it mean? ${left}.`;
+    $("step").textContent = `Type what it means in English. Other words for the same meaning count too. ${left}.`;
     $("target").textContent = w.hangul;
     $("meaning").textContent = "";
     $("answer").placeholder = "Type the English meaning";
   } else {
-    $("step").textContent = `Step 5 of 5: type over the word, filling in the blank, then Enter. ${left}.`;
+    $("step").textContent = `Type over the word, filling in the blank, then press Enter. ${left}.`;
     $("target").textContent = w.cloze.masked;
     $("meaning").textContent = w.english;
     $("answer").placeholder = "";
@@ -391,7 +402,7 @@ async function checkAnswer() {
       body: JSON.stringify(body),
     });
     const parts = [el("p", r.correct ? "Correct!" : "Not quite. You'll see this one again.", r.correct ? "correct" : "wrong")];
-    if (phase === "english") parts.push(el("p", `${w.hangul} means: ${w.english}`));
+    if (phase === "english") parts.push(el("p", `${w.hangul} means: ${w.english}`), r.note ? el("p", r.note, "note-ok") : "");
     else {
       parts.push(el("p", `The word is ${w.form}`, "syllables"), romanLine(w.form));
       if (!r.correct) for (const line of r.feedback) parts.push(el("p", line, "muted"));
@@ -426,6 +437,7 @@ async function finishBatch() {
 function showFinished(learned) {
   closeConfirms();
   phase = null;
+  $("steps-bar").replaceChildren();
   renderReps();
   $("choices").hidden = true;
   $("target").replaceChildren();
@@ -449,7 +461,7 @@ function showFinished(learned) {
     $("result").replaceChildren(el("p", source.empty, "correct"), ...skipped, links);
     return;
   }
-  $("step").textContent = "Batch complete.";
+  $("step").textContent = "Set complete.";
   const more = el("button", "Learn 5 more");
   more.addEventListener("click", startBatch);
   $("result").replaceChildren(

@@ -19,7 +19,7 @@
     <label class="choice-switch"><input type="checkbox" id="multiple"> Multiple choice for weak words</label>
   </div>
   <div class="stage-body">
-    <p class="ask-for">Write in Korean</p>
+    <p class="ask-for" id="ask-for">Write in Korean</p>
     <div id="prompt"></div>
     <input id="answer" class="big-answer" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type the Korean">
     <div id="choices" class="word-choices" hidden></div>
@@ -52,13 +52,17 @@ async function nextWord() {
     word = await api(`/api/next?${topicQuery()}${exclude}${choices}`);
     refreshDebug(word.id);
     lastAsked("words", word.id);
+    clearEmpty();
     $("prompt").textContent = word.english;
+    $("ask-for").textContent = /^to /i.test(word.english)
+      ? "Write in Korean, in the dictionary form (ending in 다)" : "Write in Korean";
     showAnswerMode();
   } catch (e) {
     word = null;
     $("prompt").textContent = "";
     showAnswerMode();
-    showError(e.message);
+    if (e.status === 404 && !topic) showEmpty(...NEEDS_WORDS);
+    else showError(e.message);
   }
 }
 

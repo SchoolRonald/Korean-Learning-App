@@ -33,7 +33,8 @@ row clear a word.</p>
   <div id="grammar-points"></div>
 </details>
 
-<h2>About confidence</h2>
+<details class="box">
+<summary><b>How confidence works</b></summary>
 <p class="muted">Confidence estimates how likely you are to spell the word correctly right now.
 It is accuracy times two kinds of decay. Accuracy is (correct + 1) / (attempts + 2) over your last 10 answers,
 so a single lucky answer does not count as certain, and old mistakes stop counting. Both decays count from your last correct answer: time decay halves every few days
@@ -44,6 +45,7 @@ A right multiple-choice pick in the spelling drill adds much less than typing: o
 to 52%. Picks alone never take a word past 70%. This credit fades, and any miss removes it. Spelling-drill answers count, and so do Sentence answers: each learned word in a sentence gets its own right or wrong, and one sentence counts as one answer for the decay.
 Grammar points use the same formula, counting practice, review and Sentence answers about grammar.
 The spelling drill picks randomly from the 5 least confident words.</p>
+</details>
 
 <div id="feedback"></div>
 

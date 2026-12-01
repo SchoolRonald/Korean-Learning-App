@@ -18,6 +18,7 @@
   <input id="ask-text" autocomplete="off" maxlength="500" placeholder="e.g. How do I order food politely?">
   <button id="ask-send">Ask</button>
 </div>
+<div id="suggestions" class="suggestions" hidden></div>
 <a href="/learn/ask" id="new-chat" hidden>Start a new chat</a>
 <p class="label">AI-written, not validated by a native speaker.</p>
 
@@ -66,6 +67,7 @@ async function send() {
     chatId = reply.chat;
     history.replaceState(null, "", `/learn/ask?chat=${chatId}`);
     $("chat").append(renderAnswer(reply));
+    showSuggestions();
     $("ask-text").value = "";
     $("status").replaceChildren();
     startNewChatLink();
@@ -76,6 +78,27 @@ async function send() {
   sending = false;
   $("ask-send").disabled = false;
   $("ask-text").focus();
+}
+
+const SUGGESTIONS = [
+  "How do I greet someone politely?",
+  "What is the difference between 은/는 and 이/가?",
+  "When do I use 요 at the end of a sentence?",
+  "How do I count things in Korean?",
+];
+
+function showSuggestions() {
+  const empty = !$("chat").childElementCount;
+  $("suggestions").hidden = !empty;
+  if (!empty) return;
+  $("suggestions").replaceChildren(el("span", "Try one:", "muted"), ...SUGGESTIONS.map((q) => {
+    const b = el("button", q, "tab");
+    b.addEventListener("click", () => {
+      $("ask-text").value = q;
+      send();
+    });
+    return b;
+  }));
 }
 
 $("ask-send").addEventListener("click", send);
@@ -92,6 +115,7 @@ onEnter($("ask-text"), send);
     }
   }
   startNewChatLink();
+  showSuggestions();
   await showChats();
   $("ask-text").focus();
 })().catch((e) => showError(e.message));

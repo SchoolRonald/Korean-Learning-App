@@ -229,7 +229,8 @@ function showVerdict(r, item, answer) {
     const answers = r.answers.join("  /  ");
     nodes.push(el("p", `${r.answers.length > 1 ? "Accepted answers" : "Answer"}: ${answers}`, "korean"), romanLine(answers));
   }
-  if (jevWrong) nodes.push(whyButton("/api/grammar/why", { item_id: item.id, answer }));
+  const actions = el("div", "", "result-actions");
+  if (jevWrong) actions.append(whyButton("/api/grammar/why", { item_id: item.id, answer }));
   if (r.graded_by === "jev") {
     nodes.push(el("p", "Checked by Jev (AI, unvalidated): same meaning, spelled exactly right, and uses this point.", "label"));
   }
@@ -237,7 +238,7 @@ function showVerdict(r, item, answer) {
   nodes.push(confidenceMeter("Confidence for this point", r.confidence_before, r.confidence));
   if (!r.correct) {
     const current = drill;
-    nodes.push(rightButton("/api/grammar/accept", r.attempt_id, (accepted) => {
+    actions.append(rightButton("/api/grammar/accept", r.attempt_id, (accepted) => {
       if (drill !== current || current.item !== item) return;
       box.replaceChildren(el("p", "✓ You marked this answer as right.", "correct"),
         confidenceMeter("Confidence for this point", r.confidence_before, accepted.confidence));
@@ -246,6 +247,7 @@ function showVerdict(r, item, answer) {
       $("drill-next").focus();
     }));
   }
+  if (actions.childElementCount) nodes.splice(nodes.findIndex((n) => n.classList?.contains("label")) + 1 || nodes.length, 0, actions);
   box.replaceChildren(...nodes);
 }
 

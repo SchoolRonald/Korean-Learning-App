@@ -47,6 +47,7 @@ async function nextWord() {
     const exclude = previous ? `&exclude=${previous}` : "";
     word = await api(`/api/recall/next?${topicQuery()}${exclude}`);
     lastAsked("meanings", word.id);
+    clearEmpty();
     $("prompt").textContent = word.hangul;
     $("prompt-roman").replaceChildren(romanLine(word.hangul));
     $("meaning-answer").focus();
@@ -54,7 +55,8 @@ async function nextWord() {
     word = null;
     $("prompt").textContent = "";
     $("prompt-roman").replaceChildren();
-    showError(e.message);
+    if (e.status === 404 && !topic) showEmpty(...NEEDS_WORDS);
+    else showError(e.message);
   }
 }
 
@@ -68,12 +70,13 @@ function showResult(result) {
   const parts = [
     el("p", result.correct ? "✓ Correct!" : "✗ Not quite.", result.correct ? "correct" : "wrong"),
     el("p", `${result.hangul} means: ${result.expected}`),
+    result.note ? el("p", result.note, "note-ok") : "",
     change(result.confidence_before, result.confidence),
   ];
   if (!result.correct) {
     const asked = word;
     const mark = $("marks").querySelector("span:nth-last-child(1 of [class])");
-    parts.push(rightButton("/api/recall/accept", result.attempt_id, (accepted) => {
+    parts.push(el("p", "Typed a right meaning in other words? Mark it as right.", "muted"), rightButton("/api/recall/accept", result.attempt_id, (accepted) => {
       right += 1;
       mark.className = "hit";
       showTally();

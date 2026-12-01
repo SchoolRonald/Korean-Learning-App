@@ -12,14 +12,14 @@
 <main class="stage long">
   <div class="stage-head">
     <h1>Sentence practice</h1>
-    <span class="muted" id="usage"></span>
+    <div class="session"><span class="marks" id="marks" aria-hidden="true"></span><span class="muted" id="tally"></span></div>
   </div>
   <div class="stage-tools"><div id="topic-filter"></div></div>
   <div class="stage-body">
     <p class="ask-for">Translate into Korean</p>
     <div id="prompt"></div>
     <p class="muted" id="hint"></p>
-    <input id="answer" class="big-answer" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Translate into Korean">
+    <input id="answer" class="big-answer" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type your Korean here">
     <div class="actions">
       <button id="check">Check</button>
       <button id="next">New sentence</button>
@@ -28,17 +28,20 @@
     <div id="feedback"></div>
   </div>
 </main>
-<p class="muted page-note">Sentences and grading come from an AI model and have not been validated.
-Only an exact match with the reference translation is checked deterministically.</p>
+<p class="muted page-note">Sentences and grades come from AI and can be wrong. Compare your answer with the reference.</p>
 
 <script src="/static/romanize.js"></script>
 <script src="/static/common.js"></script>
 <script>
 let sentence = null;
 let answered = false;
+let right = 0, total = 0;
 
-function showUsage(llm) {
-  if (llm) $("usage").textContent = `AI calls: ${llm.calls} / ${llm.cap}`;
+function countSentence(correct) {
+  total += 1;
+  if (correct) right += 1;
+  $("tally").textContent = `${right} / ${total} right this session`;
+  return markSession(correct);
 }
 
 // First case-insensitive occurrence of phrase in text as whole words ("is" must not match
@@ -122,11 +125,13 @@ async function nextSentence() {
     $("report").hidden = false;
     $("feedback").replaceChildren();
     if (sentence.note) $("feedback").append(el("p", sentence.note, "muted"));
-    showUsage(sentence.llm);
+    clearEmpty();
     refreshDebug();
   } catch (e) {
     sentence = null;
-    showError(e.message);
+    if (e.status === 404 && !topic) showEmpty(e.message.replace(/, in Learn > \w+\.$/, "."), /grammar/i.test(e.message)
+      ? "/learn/grammar" : "/learn/words", /grammar/i.test(e.message) ? "Learn grammar" : "Learn new words");
+    else showError(e.message);
   }
   $("next").disabled = false;
   $("answer").focus();
@@ -151,7 +156,7 @@ async function checkAnswer() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sentence_id: graded.id, answer }),
     });
-    showUsage(result.llm);
+    if (result.attempt_id || result.graded_by === "exact") lastMark = countSentence(result.verdict === "correct");
     // Skip if the user already moved on to another sentence.
     if (sentence === graded) showResult(result, reference, graded, answer);
   } catch (e) {
@@ -172,7 +177,14 @@ async function reportSentence() {
   if (sentence === reported) await nextSentence();
 }
 
+let lastMark = null;
+
 function markRight(result, reference, graded, answer) {
+  if (lastMark && lastMark.className === "miss") {
+    lastMark.className = "hit";
+    right += 1;
+    $("tally").textContent = `${right} / ${total} right this session`;
+  }
   const right = (items) => (items || []).map((item) => ({ ...item, correct: true }));
   showResult({
     ...result, verdict: "correct", reason: "You marked this answer as right.", graded_by: "you",
@@ -192,6 +204,7 @@ const VERDICT_TEXT = {
 // One line of ✓/✗ marks: grammar points link to their lesson; words show their meaning.
 function verdictList(label, items, grammar) {
   const line = el("p", `${label}: `, "verdicts");
+  const repeated = (item) => items.filter((other) => other.hangul === item.hangul).length > 1;
   items.forEach((item, i) => {
     if (i) line.append("  ");
     const mark = el("span", item.correct ? "✓ " : "✗ ", item.correct ? "correct" : "wrong");
@@ -200,7 +213,8 @@ function verdictList(label, items, grammar) {
       a.href = `/learn/grammar?point=${encodeURIComponent(item.id)}`;
       line.append(mark, a);
     } else {
-      line.append(mark, hintSpan(item.hangul, `${item.hangul} = ${item.english}`, ""));
+      const name = repeated(item) ? `${item.hangul} (${item.english})` : item.hangul;
+      line.append(mark, hintSpan(name, `${item.hangul} = ${item.english}`, ""));
     }
   });
   return line;
@@ -213,9 +227,15 @@ function showResult(result, reference, graded, answer) {
   parts.push(reference);
   if (result.grammar && result.grammar.length) parts.push(verdictList("Grammar", result.grammar, true));
   if (result.words && result.words.length) parts.push(verdictList("Words", result.words, false));
+  const actions = el("div", "", "result-actions");
   if (result.graded_by === "jev" && result.verdict !== "correct") {
-    parts.push(whyButton("/api/sentence/why", { sentence_id: graded.id, answer }));
+    actions.append(whyButton("/api/sentence/why", { sentence_id: graded.id, answer }));
   }
+  if (result.attempt_id && result.verdict !== "correct") {
+    actions.append(rightButton("/api/sentence/accept", result.attempt_id,
+      () => markRight(result, reference, graded, answer)));
+  }
+  if (actions.childElementCount) parts.push(actions);
   if (result.graded_by === "exact") {
     parts.push(el("p", "Graded by exact match with the reference.", "muted"));
   } else if (result.graded_by === "jev") {
@@ -224,10 +244,6 @@ function showResult(result, reference, graded, answer) {
     parts.push(el("p", "Graded by AI (unvalidated). Compare with the reference yourself.", "label"));
   } else if (result.graded_by !== "you") {
     parts.push(el("p", "Not recorded. Compare with the reference yourself.", "muted"));
-  }
-  if (result.attempt_id && result.verdict !== "correct") {
-    parts.push(rightButton("/api/sentence/accept", result.attempt_id,
-      () => markRight(result, reference, graded, answer)));
   }
   $("feedback").replaceChildren(...parts);
 }
