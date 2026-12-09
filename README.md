@@ -22,7 +22,7 @@ The app runs on your own computer. It uses Python, FastAPI and SQLite. Each page
 
 ## Quick start
 
-These commands set up the app with the made-up sample word list and start it.
+These commands set up the app with the made-up sample word list and start it. You do not need to buy the lists to test the app.
 
 macOS or Linux:
 
